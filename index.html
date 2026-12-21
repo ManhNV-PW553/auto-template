@@ -2170,7 +2170,7 @@ $('preview').onpointermove = e => {
     if (!drag.moved && Math.hypot(dx, dy) * screenScale() < 3) return;
     drag.moved = true;
     let nx = Math.round(drag.sx + dx), ny = Math.round(drag.sy + dy);
-    if (S.noOverlap && !inEditGroup(drag.cell)) { const C = cellCenter(drag.cell), c = cellOf(drag.cell); [nx, ny] = nearestFree(pos(C.r, C.k), s, nx, ny, obstaclesFor(C.r, C.k, s, c.shapes)); }
+    if (S.noOverlap && s.type !== 'image' && !inEditGroup(drag.cell)) { const C = cellCenter(drag.cell), c = cellOf(drag.cell); [nx, ny] = nearestFree(pos(C.r, C.k), s, nx, ny, obstaclesFor(C.r, C.k, s, c.shapes)); }
     if (s.type === 'image' && !e.altKey) {  // ảnh: tâm (hoặc mép) tự hút vào đường guide
       const C = cellCenter(drag.cell), [r0, k0] = drag.cell.split('-').map(Number), [gx, gy] = snapImgGuide(objRect(pos(r0, k0), { ...s, x: nx, y: ny })); nx += gx; ny += gy;
     }
@@ -2415,8 +2415,26 @@ $('preview').onpointerup = $('preview').onpointercancel = () => {
   const d = drag, moved = d.moved; drag = null; skipClick = true;
   if (d.mode === 'textmove' || d.mode === 'cscale') { keepScroll(buildEditor); render(); return; }
   if (d.dup && !moved) { deleteShape(cellOf(d.cell), d.s.id); selShape = null; keepScroll(buildEditor); render(); return; }
+  if (moved && !editGroup) {  // ảnh kéo sang ô khác → ảnh chuyển hẳn sang ô đó (giữ nguyên vị trí trên template)
+    if (d.mode === 'move' && d.s && d.s.type === 'image') {
+      const to = moveImgToCell(d.cell, d.s); if (to !== d.cell) { sel = to; selShape = d.s.id; multiSel = []; curSrc = d.src; render(); }
+    } else if (d.mode === 'multi' && d.items.length && d.items.every(o => o.type === 'image')) {
+      const list = d.items.map((o, i) => ({ cell: moveImgToCell((d.cells && d.cells[i]) || d.cell, o), id: o.id }));
+      if (list.some((q, i) => q.cell !== ((d.cells && d.cells[i]) || d.cell))) { setXSel(list); curSrc = d.src; render(); }
+    }
+  }
   if (moved || d.dup) { openFolds.add('shapes'); keepScroll(buildEditor); }
 };
+// chuyển ảnh sang ô chứa tâm ảnh (nếu khác ô cũ và ô đó có dùng) — vị trí trên template không đổi
+function moveImgToCell(from, s) {
+  const [r0, k0] = from.split('-').map(Number), p0 = pos(r0, k0), ax = p0.x + p0.w / 2 + s.x, ay = p0.y + p0.h / 2 + s.y;
+  const to = cellAtPt(ax, ay); if (to === from) return from;
+  const c1 = cellOf(to); if (!c1 || c1.type === 'empty') return from;
+  const [r1, k1] = to.split('-').map(Number), p1 = pos(r1, k1), c0 = cellOf(from);
+  c0.shapes = (c0.shapes || []).filter(o => o !== s);
+  s.x = Math.round((ax - (p1.x + p1.w / 2)) * 2) / 2; s.y = Math.round((ay - (p1.y + p1.h / 2)) * 2) / 2;
+  (c1.shapes = c1.shapes || []).push(s); return to;
+}
 // ---- Ctrl+C / Ctrl+X / Ctrl+V: hình / chữ đang chọn; không chọn hình nào → cả ô ----
 let shapeClip = null, pasteN = 0;
 function toast(msg) {
