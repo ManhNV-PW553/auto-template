@@ -1308,7 +1308,7 @@ function nearestFree(p, s, wx, wy, obstacles) {
 // vật cản của hình s trong ô (r, k): chữ tự động + các hình / chữ khác "xung đột" với s
 function obstaclesFor(r, k, s, others) {
   const p = pos(r, k);
-  return [...contentRects(r, k), ...others.filter(o => o !== s && conflicts(o, s)).map(o => bodyRect(p, o))];
+  return [...contentRects(r, k), ...others.filter(o => o !== s && o.type !== 'image' && conflicts(o, s)).map(o => bodyRect(p, o))];
 }
 // Sắp xếp lại mọi ô: hình / chữ nào đang đè thì dời sang chỗ trống gần nhất.
 // Hình đang chọn được giữ chỗ trước, các hình khác dời đi; còn lại: hình thêm trước giữ chỗ trước.
@@ -1320,6 +1320,7 @@ function settleShapes() {
     const p = pos(r, k), placed = [];
     const order = [...c.shapes].sort((a, b) => (b.id === selShape) - (a.id === selShape));
     for (const s of order) {
+      if (s.type === 'image') continue;  // ảnh: đặt tự do (vượt ô, chồng lên chữ…), không tự dời, không làm vật cản
       const R = bodyRect(p, s), obs = obstaclesFor(r, k, s, placed);
       const out = (R.w <= p.w && (R.x < p.x - 0.5 || R.x + R.w > p.x + p.w + 0.5)) || (R.h <= p.h && (R.y < p.y - 0.5 || R.y + R.h > p.y + p.h + 0.5));
       if (out || obs.some(o => hits(R, o))) { const [x, y] = nearestFree(p, s, s.x, s.y, obs); s.x = x; s.y = y; }
