@@ -1446,7 +1446,7 @@ async function addImageFile(file, kk, ax, ay) {
   }
   const id = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   IMGS[id] = bm; try { await idbPut('img:' + id, data); } catch (e) { console.warn(e); }
-  const fit = Math.min(1, cellW(c) * 0.6 / bm.width, cellH(c) * 0.6 / bm.height);  // vừa 60% ô, không phóng to ảnh nhỏ
+  const fit = 1;  // đúng kích thước gốc: 1 px ảnh = 1 px của file (như kéo layer giữa 2 file Photoshop cùng độ phân giải)
   const s = { id: newShapeId(), type: 'image', src: id, name: file.name || 'Ảnh', x: Math.round(ax || 0), y: Math.round(ay || 0),
     w: Math.max(1, Math.round(bm.width * fit)), h: Math.max(1, Math.round(bm.height * fit)), rot: 0, sw: 0, noStroke: true, trim: 1 };
   (c.shapes = c.shapes || []).push(s); sel = kk; selShape = s.id; multiSel = []; selTexts = [];
