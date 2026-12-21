@@ -1333,7 +1333,7 @@ const screenScale = () => { const cv = $('preview'); return cv.getBoundingClient
 function handlePoints(s) {
   const { hw, hh } = shapeHalf(s);
   if (s.type !== 'text' && SHAPES[s.type].line) return [[1, 0, hw, 0], [-1, 0, -hw, 0]];
-  const m = 6 / screenScale(), T = SHAPES[s.type] || {};
+  const m = s.type === 'image' ? 0 : 6 / screenScale(), T = SHAPES[s.type] || {};  // ảnh: khung & tay nắm nằm sát mép ảnh
   const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   if (s.type !== 'text' && !T.group && !T.lock) pts.push([0, -1], [1, 0], [0, 1], [-1, 0]);  // trung điểm 4 cạnh: kéo giãn 1 chiều
   return pts.map(([sx, sy]) => [sx, sy, sx * (hw + m), sy * (hh + m)]);
@@ -1388,7 +1388,7 @@ function opaqueBox(bm) {
   const W = bm.width, H = bm.height; if (!W || !H || W * H > 120e6) return null;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(bm, 0, 0);
-  const d = new Uint32Array(x.getImageData(0, 0, W, H).data.buffer), A = v => (v >>> 24) > 2;  // little-endian: alpha ở byte cao
+  const d = new Uint32Array(x.getImageData(0, 0, W, H).data.buffer), A = v => (v >>> 24) > 8;  // little-endian: alpha ở byte cao
   let t = 0, b = H - 1, l = 0, r = W - 1;
   const rowEmpty = y => { for (let i = y * W, e = i + W; i < e; i++) if (A(d[i])) return false; return true; };
   const colEmpty = (cx, y0, y1) => { for (let y = y0; y <= y1; y++) if (A(d[y * W + cx])) return false; return true; };
@@ -1915,7 +1915,7 @@ function render() {
     }
     const s = selShape && curShape(cellOf(sel));
     if (s) {  // khung nét đứt + tay nắm góc (phóng to / thu nhỏ) + tay nắm xoay
-      const { hw, hh } = shapeHalf(s), ss = screenScale(), m = 6 / ss, isLine = s.type !== 'text' && SHAPES[s.type].line;
+      const { hw, hh } = shapeHalf(s), ss = screenScale(), m = s.type === 'image' ? 0 : 6 / ss, isLine = s.type !== 'text' && SHAPES[s.type].line;
       ctx.save(); ctx.translate(p.x + p.w / 2 + s.x, p.y + p.h / 2 + s.y); ctx.rotate((s.rot || 0) * Math.PI / 180);
       ctx.strokeStyle = BLUE; ctx.lineWidth = 1.5 / ss;
       if (!isLine) { ctx.setLineDash([6 / ss, 4 / ss]); ctx.strokeRect(-hw - m, -hh - m, 2 * (hw + m), 2 * (hh + m)); ctx.setLineDash([]); }
