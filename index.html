@@ -1382,15 +1382,73 @@ function imgOf(id) {
 const imgIds = () => { const ids = new Set(); const w = l => (l || []).forEach(s => { if (s.type === 'image' && s.src) ids.add(s.src); if (s.children) w(s.children); }); Object.values(S.cells).forEach(c => w(c.shapes)); return [...ids]; };
 async function ensureImgs() { await Promise.all(imgIds().map(id => IMGS[id] ? 0 : idbGet('img:' + id).then(async b => { if (b) IMGS[id] = await createImageBitmap(b); }).catch(() => 0))); }
 const isImgFile = f => f && (/^image\/(png|jpe?g|webp|gif|svg\+xml|bmp)$/i.test(f.type) || /\.(png|jpe?g|webp|gif|svg|bmp)$/i.test(f.name || ''));
+// ---- cắt sát viền: bỏ phần nền trong suốt quanh hình → khung ảnh ôm sát hình (khoảng cách = 0) ----
+// trả về null nếu ảnh không có viền trong suốt; ngược lại { x, y, w, h } là vùng có hình trong ảnh gốc
+function opaqueBox(bm) {
+  const W = bm.width, H = bm.height; if (!W || !H || W * H > 120e6) return null;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(bm, 0, 0);
+  const d = new Uint32Array(x.getImageData(0, 0, W, H).data.buffer), A = v => (v >>> 24) > 2;  // little-endian: alpha ở byte cao
+  let t = 0, b = H - 1, l = 0, r = W - 1;
+  const rowEmpty = y => { for (let i = y * W, e = i + W; i < e; i++) if (A(d[i])) return false; return true; };
+  const colEmpty = (cx, y0, y1) => { for (let y = y0; y <= y1; y++) if (A(d[y * W + cx])) return false; return true; };
+  while (t <= b && rowEmpty(t)) t++;
+  if (t > b) return null;  // ảnh trong suốt hoàn toàn: giữ nguyên
+  while (b > t && rowEmpty(b)) b--;
+  while (l < r && colEmpty(l, t, b)) l++;
+  while (r > l && colEmpty(r, t, b)) r--;
+  if (t === 0 && l === 0 && b === H - 1 && r === W - 1) return null;
+  return { x: l, y: t, w: r - l + 1, h: b - t + 1 };
+}
+async function cropBitmap(bm, R) {
+  const cv = document.createElement('canvas'); cv.width = R.w; cv.height = R.h;
+  cv.getContext('2d').drawImage(bm, R.x, R.y, R.w, R.h, 0, 0, R.w, R.h);
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+  return { blob, bm: await createImageBitmap(cv) };
+}
+// cắt sát viền các ảnh đang có (giữ nguyên chỗ phần hình đang nằm trên template)
+async function trimImages(list) {
+  let n = 0;
+  for (const s of list) {
+    const bm = IMGS[s.src] || (await idbGet('img:' + s.src).then(b => b && createImageBitmap(b)).catch(() => null)); if (!bm) continue;
+    const R = opaqueBox(bm); if (!R) continue;
+    const { blob, bm: nb } = await cropBitmap(bm, R), id = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    IMGS[id] = nb; try { await idbPut('img:' + id, blob); } catch (e) { console.warn(e); }
+    const kx = s.w / bm.width, ky = s.h / bm.height;
+    let ox = (R.x + R.w / 2 - bm.width / 2) * kx * (s.flipX ? -1 : 1), oy = (R.y + R.h / 2 - bm.height / 2) * ky * (s.flipY ? -1 : 1);
+    const a = (s.rot || 0) * Math.PI / 180;  // tâm phần hình (đã tính lật / xoay) → tâm ảnh mới
+    s.x += ox * Math.cos(a) - oy * Math.sin(a); s.y += ox * Math.sin(a) + oy * Math.cos(a);
+    s.x = Math.round(s.x * 2) / 2; s.y = Math.round(s.y * 2) / 2;
+    s.w = Math.max(1, Math.round(R.w * kx)); s.h = Math.max(1, Math.round(R.h * ky)); s.src = id; s.trim = 1; n++;
+  }
+  return n;
+}
+// tự cắt sát viền mọi ảnh trong template (ảnh cũ, ảnh dán / mở từ file khác…) — mỗi ảnh chỉ kiểm tra 1 lần (đánh dấu trim)
+var trimBusy = false;
+async function trimAllImages() {
+  try {
+    let changed = 0;
+    for (const s of allImages().filter(o => !o.trim)) {
+      const has = IMGS[s.src] || await idbGet('img:' + s.src).catch(() => null); if (!has) continue;  // ảnh chưa có dữ liệu: để lần sau
+      changed += await trimImages([s]); s.trim = 1;
+    }
+    if (changed) { curSrc = null; keepScroll(buildEditor); }
+  } catch (e) { console.warn(e); }
+  trimBusy = false; render();
+}
 async function addImageFile(file, kk, ax, ay) {
   if (!kk) return toast('Bấm chọn 1 ô trên khung làm việc trước');
   const c = cellOf(kk); if (c.type === 'empty') return toast('Ô trống không chứa được ảnh — đổi ô sang Ghi chú / Thông tin SP trước');
   let bm; try { bm = await createImageBitmap(file); } catch (e) { return toast('✕ Không đọc được ảnh ' + (file.name || '')); }
+  let data = file;
+  if (!/jpe?g/i.test(file.type || '') && !/\.jpe?g$/i.test(file.name || '')) {  // PNG / WebP / GIF / SVG: tự cắt bỏ viền trong suốt
+    try { const R = opaqueBox(bm); if (R) { const o = await cropBitmap(bm, R); bm = o.bm; data = o.blob; } } catch (e) { console.warn(e); }
+  }
   const id = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  IMGS[id] = bm; try { await idbPut('img:' + id, file); } catch (e) { console.warn(e); }
+  IMGS[id] = bm; try { await idbPut('img:' + id, data); } catch (e) { console.warn(e); }
   const fit = Math.min(1, cellW(c) * 0.6 / bm.width, cellH(c) * 0.6 / bm.height);  // vừa 60% ô, không phóng to ảnh nhỏ
   const s = { id: newShapeId(), type: 'image', src: id, name: file.name || 'Ảnh', x: Math.round(ax || 0), y: Math.round(ay || 0),
-    w: Math.max(1, Math.round(bm.width * fit)), h: Math.max(1, Math.round(bm.height * fit)), rot: 0, sw: 0, noStroke: true };
+    w: Math.max(1, Math.round(bm.width * fit)), h: Math.max(1, Math.round(bm.height * fit)), rot: 0, sw: 0, noStroke: true, trim: 1 };
   (c.shapes = c.shapes || []).push(s); sel = kk; selShape = s.id; multiSel = []; selTexts = [];
   openFolds.add('shapes'); keepScroll(buildEditor); render(); return s;
 }
@@ -1823,6 +1881,7 @@ $('zOut').onclick = () => setZoom(viewZoom / 1.25);
 $('zFit').onclick = $('zVal').onclick = () => { setZoom(1); $('stage').scrollTo(0, 0); };
 addEventListener('resize', () => applyZoom());
 function render() {
+  try { if (!trimBusy && allImages().some(o => !o.trim)) { trimBusy = true; setTimeout(trimAllImages, 200); } } catch (e) {}  // ảnh chưa cắt sát viền → tự cắt
   if (VIEW) return renderView();
   const { W, H } = geo(), cv = $('preview');
   scale = wantScale();
@@ -2875,10 +2934,11 @@ function ALIGN_ROW() {
 }
 // lật ảnh: ngang (đối xứng trái ↔ phải) / dọc (trên ↕ dưới) — áp dụng cho mọi ảnh đang chọn
 const FLIP_ICO = {
+  trim: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 1v11h11"/><path d="M1 4h11v11"/><rect x="6" y="6" width="4" height="4" fill="currentColor" stroke="none"/></svg>',
   x: '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><rect x="7.4" y="1" width="1.2" height="2.2"/><rect x="7.4" y="4.6" width="1.2" height="2.2"/><rect x="7.4" y="8.2" width="1.2" height="2.2"/><rect x="7.4" y="11.8" width="1.2" height="2.2"/><path d="M1 3.5v9l5-4.5z"/><path d="M15 3.5v9l-5-4.5z" fill="none" stroke="currentColor" stroke-width="1"/></svg>',
   y: '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><rect x="1" y="7.4" width="2.2" height="1.2"/><rect x="4.6" y="7.4" width="2.2" height="1.2"/><rect x="8.2" y="7.4" width="2.2" height="1.2"/><rect x="11.8" y="7.4" width="2.2" height="1.2"/><path d="M3.5 1h9l-4.5 5z"/><path d="M3.5 15h9l-4.5-5z" fill="none" stroke="currentColor" stroke-width="1"/></svg>',
 };
-const FLIP_BTNS = () => selImages().length ? `<span class="al-sep"></span><button data-flip="x" title="Lật ngang ảnh (đối xứng trái ↔ phải)">${FLIP_ICO.x}</button><button data-flip="y" title="Lật dọc ảnh (đối xứng trên ↕ dưới)">${FLIP_ICO.y}</button>` : '';
+const FLIP_BTNS = () => selImages().length ? `<span class="al-sep"></span><button data-flip="x" title="Lật ngang ảnh (đối xứng trái ↔ phải)">${FLIP_ICO.x}</button><button data-flip="y" title="Lật dọc ảnh (đối xứng trên ↕ dưới)">${FLIP_ICO.y}</button><button data-trim title="Cắt sát viền: bỏ phần nền trong suốt quanh hình để khung ảnh ôm sát hình (ảnh tải lên mới đã tự cắt)">${FLIP_ICO.trim}</button>` : '';
 function alignItems(kk, items, op) {
   if (!items.length) return;
   const [r, k] = kk.split('-').map(Number), p = pos(r, k), R = items.map(o => objRect(p, o));
@@ -3053,6 +3113,10 @@ function shapesCard(c) {
 function bindShapes(box, c) {
   const rebuild = () => { keepScroll(buildEditor); render(); };
   { const ims = selImages(); if (ims.length) bindImgSize(box, ims); }
+  box.querySelectorAll('[data-trim]').forEach(b => b.onclick = async () => {
+    const ims = selImages(); if (!ims.length) return;
+    const n = await trimImages(ims); toast(n ? `✂ Đã cắt sát viền ${n} ảnh` : 'Ảnh đã sát viền rồi (không có nền trong suốt thừa)'); rebuild();
+  });
   box.querySelectorAll('[data-flip]').forEach(b => b.onclick = () => {
     const ims = selImages(), k = b.dataset.flip === 'x' ? 'flipX' : 'flipY'; if (!ims.length) return;
     ims.forEach(o => { o[k] = !o[k]; if (!o[k]) delete o[k]; });
