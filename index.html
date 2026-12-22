@@ -1593,6 +1593,7 @@ const saveGroupLib = () => {
 // Nhóm bị xoá khỏi danh sách thì đánh dấu noLib để không tự lưu lại nữa.
 const forLibGroups = (id, fn) => Object.values(S.cells || {}).forEach(c => (c && c.shapes || []).forEach(g => { if (g && g.type === 'group' && g.libId === id) fn(g); }));
 function autoSaveGroups() {
+  return false;  // đã tắt tự lưu: nhóm chỉ vào "Nhóm đã lưu" khi bấm nút 💾 Lưu vào Nhóm đã lưu
   if (editGroup || !S.cells) return;
   let dirty = false; const seen = new Set();
   Object.values(S.cells).forEach(c => (c && c.shapes || []).forEach(g => {
@@ -3137,7 +3138,7 @@ function shapesCard(c) {
       ${GROUP_LIB.length ? GROUP_LIB.map(e => `<div class="gl-row"><span class="gl-name" title="${esc(e.name)}">▣ ${esc(e.name)}</span>
         <button data-glins="${e.id}" title="Chèn vào ô đang chọn">＋ Chèn</button><button data-glren="${e.id}" title="Đổi tên">✏️</button>
         <button data-gldel="${e.id}" title="Xoá khỏi danh sách nhóm đã lưu (nhóm đang nằm trong ô vẫn giữ nguyên)">🗑</button></div>`).join('')
-        : '<div class="hint">Chưa có nhóm nào. Quét chọn nhiều mục (Shift + kéo) → Ctrl+G: nhóm tự lưu vào đây, chèn được vào mọi ô, kể cả khi tắt app mở lại.</div>'}
+        : '<div class="hint">Chưa có nhóm nào. Quét chọn nhiều mục (Shift + kéo) → Ctrl+G để nhóm → bấm 💾 Lưu vào Nhóm đã lưu: nhóm nằm ở đây, chèn được vào mọi ô, kể cả khi tắt app mở lại.</div>'}
     </details>`;
   return `<details class="card fold" data-fold="shapes" ${openFolds.has('shapes') ? 'open' : ''}>
     <summary><h3>Hình vẽ &amp; chữ</h3><span class="fsum">${list.length ? list.length + ' mục' : 'Không có'}</span></summary>
