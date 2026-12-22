@@ -189,7 +189,10 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
   .seg.mini button { padding: 2px 8px; font-size: 11px; flex: none; }
   .colors { margin-left: auto; display: flex; gap: 6px; }
   .op-mini { display: flex; align-items: center; gap: 2px; font-size: 12px; color: #aaa; font-weight: 600; text-transform: none; letter-spacing: 0; }
-  .colors .op-mini input { flex: none; min-width: 0; max-width: 46px; width: 46px; height: 22px; padding: 1px 4px; background: #1d1e24; border: 1px solid #3a3b45; border-radius: 5px; color: #fff; font: inherit; text-align: right; }
+  .clr-row { display: flex; gap: 14px; margin: -2px 0 10px; flex-wrap: wrap; }
+  .clr-it { display: flex; align-items: center; gap: 5px; } .clr-it .lbl { font-size: 12px; color: #aaa; }
+  .clr-it input[type=color] { width: 26px; height: 22px; padding: 1px; border-radius: 5px; }
+  .clr-it .op-mini input, .colors .op-mini input { flex: none; min-width: 0; max-width: 46px; width: 46px; height: 22px; padding: 1px 4px; background: #1d1e24; border: 1px solid #3a3b45; border-radius: 5px; color: #fff; font: inherit; text-align: right; }
   .colors input[type=color] { width: 26px; height: 22px; padding: 1px; border-radius: 5px; }
   #editor { border-left: 1px solid #30313a; }
   h1 { margin: 0; font-size: 24px; color: #ff7a1a; letter-spacing: 1px; }
@@ -519,8 +522,11 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
   </div>
 
   <div class="card">
-    <h3>Hiển thị
-      <span class="colors"><label title="Màu ô"><input id="cellColor" type="color"></label><label class="op-mini" title="Độ đậm (opacity) của màu ô · 100% = đặc · 0% = trong suốt (cả trên màn hình lẫn file xuất)"><input type="number" id="cellAlpha" min="0" max="100" step="5">%</label></span></h3>
+    <h3>Hiển thị</h3>
+    <div class="clr-row">
+      <span class="clr-it" title="Màu nền (vùng xám ngoài các ô) và độ đậm %"><span class="lbl">Nền</span><input id="bg" type="color"><label class="op-mini"><input type="number" id="bgAlpha" min="0" max="100" step="5" title="Độ đậm (opacity) màu nền · 100% = đặc · 0% = trong suốt">%</label></span>
+      <span class="clr-it" title="Màu ô và độ đậm %"><span class="lbl">Ô</span><input id="cellColor" type="color"><label class="op-mini"><input type="number" id="cellAlpha" min="0" max="100" step="5" title="Độ đậm (opacity) màu ô · 100% = đặc · 0% = trong suốt">%</label></span>
+    </div>
     <label class="check"><input type="checkbox" id="blue">Đường xanh giữa các ô</label>
     <label class="check"><input type="checkbox" id="warn">Chữ "Artwork don't cross this blue line"</label>
     <label class="check"><input type="checkbox" id="guide">Guide theo mép ô</label>
@@ -1043,9 +1049,10 @@ function contentRects(r, k) {
 const forCells = fn => { for (let r = 0; r < S.rows; r++) for (let k = 0; k < S.cols; k++) fn(r, k); };
 const isEmpty = (r, k) => cellOf(key(r, k)).type === 'empty';
 function drawBg(ctx) {
-  const { W, H } = geo(); ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H);
+  const { W, H } = geo(); ctx.save(); ctx.globalAlpha *= bgAlpha(); ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H); ctx.restore();
   if (S.base) { const b = baseImg(); if (b) ctx.drawImage(b, 0, 0, S.base.w * DPI / S.base.dpi, S.base.h * DPI / S.base.dpi); }
 }
+const bgAlpha = () => Math.max(0, Math.min(100, S.bgAlpha ?? 100)) / 100;  // độ đậm màu nền (nhập %)
 const cellAlpha = () => Math.max(0, Math.min(100, S.cellAlpha ?? 100)) / 100;  // độ đậm màu ô (nhập %)
 function drawCells(ctx, noAlpha) { if (S.base) return; ctx.save(); if (!noAlpha) ctx.globalAlpha *= cellAlpha(); ctx.fillStyle = S.cellColor; forCells((r, k) => { if (!isEmpty(r, k)) { shapePath(ctx, pos(r, k)); ctx.fill(); } }); ctx.restore(); }
 // 3 đường tuỳ chọn trong ô, căn giữa ô, theo hình dạng ô. w/h = 0 → bằng kích thước ô.
@@ -2041,8 +2048,8 @@ function defaultName() {
 
 // ================= LEFT PANEL =================
 function syncInputs() {
-  ['rows', 'cols', 'gap', 'margin', 'product', 'cellColor'].forEach(id => $(id).value = S[id]);
-  $('cellAlpha').value = S.cellAlpha ?? 100;
+  ['rows', 'cols', 'gap', 'margin', 'product', 'bg', 'cellColor'].forEach(id => $(id).value = S[id]);
+  $('cellAlpha').value = S.cellAlpha ?? 100; $('bgAlpha').value = S.bgAlpha ?? 100;
   ['blue', 'warn', 'guide', 'imgUnder'].forEach(id => $(id).checked = !!S[id]);
   $('cellOpBox').style.display = S.imgUnder ? '' : 'none'; $('cellOp').value = S.cellOp ?? 80;
   $('cw').value = +fmt(S.cw, S.unit); $('ch').value = +fmt(S.ch, S.unit);
@@ -2089,9 +2096,11 @@ document.querySelector('[data-lnk="cell"]').classList.toggle('on', !!LINKS.cell)
 ['rows', 'cols'].forEach(id => $(id).oninput = () => { S[id] = Math.max(1, parseInt($(id).value) || 1); fixSel(); render(); });
 // đổi tên sản phẩm → tên file luôn đi theo (Template_<tên sản phẩm>)
 ['product'].forEach(id => $(id).oninput = () => { S[id] = $(id).value; fnameTouched = false; render(); });
-['cellColor'].forEach(id => $(id).oninput = () => { S[id] = $(id).value; render(); });
-$('cellAlpha').oninput = () => { const v = +$('cellAlpha').value; if ($('cellAlpha').value !== '' && v >= 0 && v <= 100) { S.cellAlpha = v; render(); } };
-$('cellAlpha').onchange = () => { $('cellAlpha').value = S.cellAlpha ?? 100; };
+['bg', 'cellColor'].forEach(id => $(id).oninput = () => { S[id] = $(id).value; render(); });
+['cellAlpha', 'bgAlpha'].forEach(id => {  // nhập % độ đậm cho màu nền / màu ô
+  $(id).oninput = () => { const v = +$(id).value; if ($(id).value !== '' && v >= 0 && v <= 100) { S[id] = v; render(); } };
+  $(id).onchange = () => { $(id).value = S[id] ?? 100; };
+});
 ['blue', 'warn', 'guide', 'imgUnder'].forEach(id => $(id).onchange = () => { S[id] = $(id).checked; $('cellOpBox').style.display = S.imgUnder ? '' : 'none'; render(); });
 $('cellOp').oninput = () => { const v = +$('cellOp').value; if ($('cellOp').value !== '' && v >= 0 && v <= 100) { S.cellOp = v; render(); } };
 $('cellOp').onchange = () => { $('cellOp').value = S.cellOp ?? 80; };
@@ -3458,9 +3467,10 @@ function checkBox(b, what) { if (b.w > CANVAS_MAX || b.h > CANVAS_MAX) throw new
 function buildLayerTree() {
   const { W, H } = geo(), top = [];  // top: danh sách từ trên xuống, đảo lại khi xong
   // Background: bitmap nếu vừa, khổ quá lớn thì dùng layer tô màu (Solid Color) để không tốn bộ nhớ
+  const bgOp = () => bgAlpha() < 1 ? { opacity: bgAlpha() } : {}, bgName = () => bgAlpha() < 1 ? `Background (${Math.round(bgAlpha() * 100)}%)` : 'Background';
   const bgLeaf = W * H <= BATCH_PX && W <= CANVAS_MAX && H <= CANVAS_MAX
-    ? { px: W * H, make: () => [{ name: 'Background', left: 0, top: 0, canvas: solid(W, H, S.bg) }] }
-    : { px: 1, make: () => [{ name: 'Background', vectorFill: { type: 'color', color: rgb(S.bg) } }] };
+    ? { px: W * H, make: () => [{ name: bgName(), left: 0, top: 0, canvas: solid(W, H, S.bg), ...bgOp() }] }
+    : { px: 1, make: () => [{ name: bgName(), vectorFill: { type: 'color', color: rgb(S.bg) }, ...bgOp() }] };
   const cells = [];
   const baseLeaf = S.base && baseImg() ? (() => {
     const bw = Math.round(S.base.w * DPI / S.base.dpi), bh = Math.round(S.base.h * DPI / S.base.dpi); checkBox({ w: bw, h: bh }, 'File gốc');
