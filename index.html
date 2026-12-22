@@ -1594,9 +1594,15 @@ const saveGroupLib = () => {
 const forLibGroups = (id, fn) => Object.values(S.cells || {}).forEach(c => (c && c.shapes || []).forEach(g => { if (g && g.type === 'group' && g.libId === id) fn(g); }));
 function autoSaveGroups() {
   if (editGroup || !S.cells) return;
-  let dirty = false;
+  let dirty = false; const seen = new Set();
   Object.values(S.cells).forEach(c => (c && c.shapes || []).forEach(g => {
     if (!g || g.type !== 'group' || g.noLib || !(g.children || []).length) return;
+    if (g.libId && seen.has(g.libId)) {  // 2 nhóm dùng chung 1 mục (vd nhân bản rồi đổi tên / sửa) → nhóm sau thành mục riêng
+      const e0 = GROUP_LIB.find(x => x.id === g.libId), d0 = { ...clone(g), x: 0, y: 0 }; delete d0.libId;
+      if (!e0 || e0.name !== (g.name || e0.name) || JSON.stringify(e0.g) !== JSON.stringify(d0)) { saveGroupToLib(g, true); dirty = true; }
+      seen.add(g.libId); return;
+    }
+    if (g.libId) seen.add(g.libId);
     const e = g.libId && GROUP_LIB.find(x => x.id === g.libId);
     const data = { ...clone(g), x: 0, y: 0 }; delete data.libId;
     if (e && e.name === (g.name || e.name) && JSON.stringify(e.g) === JSON.stringify(data)) return;
@@ -3157,6 +3163,7 @@ function shapesCard(c) {
       <div class="gname"><label class="f">Tên nhóm</label><input type="text" data-gname value="${esc(s.name || '')}" placeholder="VD: Móc khoá + chú thích"></div>
       ${ALIGN_ROW()}
       ${ORD_ROW}
+      <div class="shp-tools"><button data-gsave title="Lưu nhóm này thành 1 mục riêng trong 📚 Nhóm đã lưu (dùng cho mọi ô, kể cả khi tắt app mở lại)">💾 ${s.libId && !s.noLib && GROUP_LIB.some(e => e.id === s.libId) ? 'Đã có trong Nhóm đã lưu · lưu lại' : 'Lưu vào Nhóm đã lưu'}</button></div>
       <div class="shp-tools"><button data-genter title="Hoặc nhấp đúp vào nhóm trên khung làm việc">✏️ Sửa bên trong nhóm</button></div>
       <div class="shp-tools"><button data-ungroup title="Ctrl+Shift+G">⊟ Bỏ nhóm</button></div>
       <div class="hint">Kéo để di chuyển · kéo ô vuông ở góc để phóng to / thu nhỏ cả nhóm · kéo chấm tròn để xoay · Alt + kéo = nhân bản · Delete để xoá. Nhấp đúp vào nhóm để sửa từng mục bên trong.</div>
@@ -3301,8 +3308,10 @@ function bindShapes(box, c) {
     const gs = box.querySelector('[data-gscale]');
     if (gs) gs.onchange = () => { const f = parseFloat(gs.value) / 100; if (f > 0 && f !== 1) { s.children = scaleTree(s.children, f, false); } rebuild(); };
     const gsv = box.querySelector('[data-gsave]'); if (gsv) gsv.onclick = () => {
-      const upd = s.libId && GROUP_LIB.some(e => e.id === s.libId);
-      const e = saveGroupToLib(s); openFolds.add('glib'); toast(upd ? '💾 Đã cập nhật "' + e.name + '" trong thư viện' : '💾 Đã lưu "' + e.name + '" vào thư viện nhóm'); rebuild();
+      delete s.noLib;  // nhóm từng bị xoá khỏi danh sách → cho lưu lại
+      let shared = false; if (s.libId) forLibGroups(s.libId, g => { if (g !== s) shared = true; });  // nhóm khác đang dùng chung mục → tách mục riêng
+      const upd = !shared && s.libId && GROUP_LIB.some(e => e.id === s.libId);
+      const e = saveGroupToLib(s, shared); openFolds.add('glib'); toast(upd ? '💾 Đã cập nhật "' + e.name + '" trong Nhóm đã lưu' : '💾 Đã lưu "' + e.name + '" vào Nhóm đã lưu'); rebuild();
     };
     const gn2 = box.querySelector('[data-gsavenew]');
     if (gn2) gn2.onclick = () => { const e = saveGroupToLib(s, true); openFolds.add('glib'); toast('＋ Đã lưu thêm "' + e.name + '" vào thư viện'); rebuild(); };
