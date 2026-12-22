@@ -160,8 +160,8 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
   .ord-row button { flex: 1; padding: 5px 4px; font-size: 11px; border-radius: 6px; border: 1px solid #3a3b45; background: #24252c; color: #ddd; cursor: pointer; white-space: nowrap; }
   .ord-row button:hover { border-color: #ff7a1a; color: #fff; }
   .img-add { width: 100%; padding: 9px; border-radius: 8px; border: 1px dashed #ff7a1a; background: #2a2b33; color: #ffb37a; font-weight: 700; cursor: pointer; margin-bottom: 6px; }
-  #tsEye.on, #imgLock.on { border-color: #ff7a1a; color: #ffb37a; }
-  #imgEye, #imgLock, #tsEye { align-items: center; justify-content: center; gap: 6px; border-style: solid; border-color: #3a3b45; color: #ddd; font-weight: 600; }
+  #imgCtr.on, #tsEye.on, #imgLock.on { border-color: #ff7a1a; color: #ffb37a; }
+  #imgEye, #imgLock, #tsEye, #imgCtr { align-items: center; justify-content: center; gap: 6px; border-style: solid; border-color: #3a3b45; color: #ddd; font-weight: 600; }
   .img-add:hover { background: #33343d; }
   .clr-dd { position: relative; }
   .clr-pop .swc { width: 18px; height: 18px; border-radius: 3px; border: 1px solid #55565f; cursor: pointer; padding: 0; }
@@ -386,8 +386,8 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
   .shp-all:has(input:checked) { border-color: #3aa0e8; background: #1d2c3a; color: #fff; }
   .shp-all input { margin: 0; accent-color: #3aa0e8; }
   .shp-it .eye { padding: 2px 6px; margin-left: -1px; display: inline-flex; align-items: center; color: #cfd2da; }
-  .shp-it .eye.off { color: #6b6e78; } .shp-list button.hid { opacity: .5; text-decoration: line-through; }
-  .shp-it .eye svg, #imgEye svg, #imgLock svg, #tsEye svg { width: 14px; height: 14px; }
+  .shp-it .eye.off { color: #6b6e78; } .shp-it .eye.ctr-on { color: #ff9a4d; } .shp-list button.hid { opacity: .5; text-decoration: line-through; }
+  .shp-it .eye svg, #imgEye svg, #imgLock svg, #tsEye svg, #imgCtr svg { width: 14px; height: 14px; }
   .shp-list button.on { border-color: #3aa0e8; background: #1d2c3a; color: #fff; }
   .shp-props { margin-top: 8px; padding-top: 8px; border-top: 1px solid #383944; }
   .shp-props .seg button { font-size: 11.5px; }
@@ -528,6 +528,7 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
     <button id="imgAdd" class="img-add">🖼 Tải ảnh lên ô đang chọn</button>
     <button id="imgEye" class="img-add" title="Ẩn / hiện tất cả ảnh (ảnh ẩn vẫn còn trong file — xuất ra là layer đã tắt con mắt)"></button>
     <button id="tsEye" class="img-add" title="Ẩn / hiện tất cả chữ và hình (không phải ảnh) trong các ô — để nhìn rõ ảnh. Khi xuất file, chữ & hình đang ẩn là layer tắt con mắt."></button>
+    <button id="imgCtr" class="img-add" title="Chọn cách đặt ảnh cho TẤT CẢ ảnh (và ảnh tải lên sau này): cố định giữa safe zone của ô, hoặc kéo tự do sang mọi ô"></button>
     <button id="imgLock" class="img-add" title="Khoá / mở khoá tất cả ảnh: ảnh khoá vẫn hiện nhưng không bấm chọn, không kéo dời, không xoá nhầm được"></button>
     <input type="file" id="imgInput" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" multiple hidden>
     <div class="hint">Hoặc <b>kéo thả ảnh</b> từ máy / trình duyệt vào ô trên khung làm việc · copy ảnh ở chỗ khác rồi <b>Ctrl+V</b> để dán vào ô đang chọn. <b>Shift + bấm</b> vào các ảnh (kể cả ở các ô khác nhau) để chọn cùng lúc. Kéo góc để thu phóng (giữ tỉ lệ; Shift = kéo tự do).</div>
@@ -1482,7 +1483,7 @@ async function addImageFile(file, kk, ax, ay) {
   IMGS[id] = bm; try { await idbPut('img:' + id, data); } catch (e) { console.warn(e); }
   const fit = 1;  // đúng kích thước gốc: 1 px ảnh = 1 px của file (như kéo layer giữa 2 file Photoshop cùng độ phân giải)
   const sc = safeCenter(kk);  // đặt đúng giữa safe zone của ô, khoá luôn ở giữa
-  const s = { id: newShapeId(), type: 'image', src: id, name: file.name || 'Ảnh', x: sc[0], y: sc[1], center: 1,
+  const s = { id: newShapeId(), type: 'image', src: id, name: file.name || 'Ảnh', x: Math.round(sc[0] + (S.imgFree ? (ax || 0) : 0)), y: Math.round(sc[1] + (S.imgFree ? (ay || 0) : 0)), ...(S.imgFree ? {} : { center: 1 }),
     w: Math.max(1, Math.round(bm.width * fit)), h: Math.max(1, Math.round(bm.height * fit)), rot: 0, sw: 0, noStroke: true, trim: 1 };
   (c.shapes = c.shapes || []).push(s); sel = kk; selShape = s.id; multiSel = []; selTexts = [];
   openFolds.add('shapes'); keepScroll(buildEditor); render(); return s;
@@ -1742,6 +1743,8 @@ function syncImgEye() {
   b.innerHTML = hid && hid === all.length ? `${EYE(false)} Hiện lại tất cả ảnh (${hid})` : `${EYE(true)} Ẩn tất cả ảnh${hid ? ` · ${hid} ảnh đang ẩn` : ''}`;
   b.style.display = all.length ? 'flex' : 'none';
   const tb = $('tsEye'); if (tb) { tb.style.display = 'flex'; tb.classList.toggle('on', !!S.hideTS); tb.innerHTML = S.hideTS ? `${EYE(false)} Hiện lại chữ & hình trong ô` : `${EYE(true)} Ẩn chữ & hình trong ô`; }
+  const cb = $('imgCtr'); if (cb) { cb.style.display = 'flex'; cb.classList.toggle('on', !S.imgFree);
+    cb.innerHTML = S.imgFree ? `${FREE_ICO} Ảnh: kéo tự do · bấm để cố định giữa` : `${FLIP_ICO.center} Ảnh: cố định giữa safe zone · bấm để kéo tự do`; }
   const lb = $('imgLock'), lk = all.filter(o => o.locked).length; if (!lb) return;
   lb.style.display = all.length ? 'flex' : 'none'; lb.classList.toggle('on', !!lk && lk === all.length);
   lb.innerHTML = lk && lk === all.length ? `${LOCK(true)} Mở khoá tất cả ảnh (${lk})` : `${LOCK(false)} Khoá tất cả ảnh${lk ? ` · ${lk} ảnh đang khoá` : ''}`;
@@ -2267,7 +2270,7 @@ $('preview').onpointermove = e => {
     drag.moved = true;
     let nx = Math.round(drag.sx + dx), ny = Math.round(drag.sy + dy);
     if (S.noOverlap && s.type !== 'image' && !inEditGroup(drag.cell)) { const C = cellCenter(drag.cell), c = cellOf(drag.cell); [nx, ny] = nearestFree(pos(C.r, C.k), s, nx, ny, obstaclesFor(C.r, C.k, s, c.shapes)); }
-    if (s.type === 'image' && s.center && !drag.toldCenter) { drag.toldCenter = true; toast('⊕ Ảnh đang khoá ở giữa safe zone — bấm nút ⊕ ở hàng Căn để mở khoá nếu muốn kéo tự do'); }
+    if (s.type === 'image' && s.center && !drag.toldCenter) { drag.toldCenter = true; toast('⊕ Ảnh đang cố định giữa safe zone — bấm nút ⊕ cạnh tên ảnh (hoặc nút "Ảnh: cố định giữa" bên trái) để kéo tự do'); }
     if (s.type === 'image' && !e.altKey) {  // ảnh: tâm (hoặc mép) tự hút vào đường guide
       const C = cellCenter(drag.cell), [r0, k0] = drag.cell.split('-').map(Number), [gx, gy] = snapImgGuide(objRect(pos(r0, k0), { ...s, x: nx, y: ny })); nx += gx; ny += gy;
     }
@@ -2970,6 +2973,7 @@ function ALIGN_ROW() {
   return `<div class="al-row"><span class="lbl">Căn</span>${b('left')}${b('hcenter')}${b('right')}${b('disth')}<span class="al-sep"></span>${b('top')}${b('vcenter')}${b('bottom')}${b('distv')}${FLIP_BTNS()}</div>`;
 }
 // lật ảnh: ngang (đối xứng trái ↔ phải) / dọc (trên ↕ dưới) — áp dụng cho mọi ảnh đang chọn
+const FREE_ICO = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 1v14M1 8h14"/><path d="M5.5 3.5 8 1l2.5 2.5M5.5 12.5 8 15l2.5-2.5M3.5 5.5 1 8l2.5 2.5M12.5 5.5 15 8l-2.5 2.5"/></svg>';
 const FLIP_ICO = {
   center: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="1.5" width="13" height="13" stroke-dasharray="2 1.5"/><path d="M8 4v8M4 8h8"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></svg>',
   trim: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 1v11h11"/><path d="M1 4h11v11"/><rect x="6" y="6" width="4" height="4" fill="currentColor" stroke="none"/></svg>',
@@ -3082,7 +3086,7 @@ function shapesCard(c) {
     <label class="check shp-ov"><input type="checkbox" data-nooverlap ${S.noOverlap ? 'checked' : ''}>Chữ và hình không đè lên nhau (tự dời chỗ)</label>
     ${lib}
     ${list.length ? `<div class="shp-list">${(() => { const ims = list.filter(o => o.type === 'image' && !o.hidden && !o.locked); if (ims.length < 2) return '';
-      const all = ims.every(o => isOn(o)); return `<label class="shp-all" title="Chọn / bỏ chọn cùng lúc tất cả ảnh trong ô này (không tính ảnh đang ẩn / khoá)"><input type="checkbox" data-shall ${all ? 'checked' : ''}>Tất cả ảnh</label>`; })()}${list.map((o, i) => `<span class="shp-it"><button data-shsel="${o.id}" class="${isOn(o) ? 'on' : ''}${o.hidden ? ' hid' : ''}" title="Bấm để chọn · Shift + bấm để chọn thêm">${i + 1}. ${label(o)}</button>${o.type === 'image' ? `<button data-sheye="${o.id}" class="eye${o.hidden ? ' off' : ''}" title="${o.hidden ? 'Ảnh đang ẩn — bấm để hiện' : 'Bấm để ẩn ảnh'}">${EYE(!o.hidden)}</button><button data-shlock="${o.id}" class="eye${o.locked ? '' : ' off'}" title="${o.locked ? 'Ảnh đang khoá — bấm để mở khoá' : 'Bấm để khoá ảnh (không bấm chọn / kéo dời được trên khung làm việc)'}">${LOCK(!!o.locked)}</button>` : ''}</span>`).join('')}</div>` : ''}
+      const all = ims.every(o => isOn(o)); return `<label class="shp-all" title="Chọn / bỏ chọn cùng lúc tất cả ảnh trong ô này (không tính ảnh đang ẩn / khoá)"><input type="checkbox" data-shall ${all ? 'checked' : ''}>Tất cả ảnh</label>`; })()}${list.map((o, i) => `<span class="shp-it"><button data-shsel="${o.id}" class="${isOn(o) ? 'on' : ''}${o.hidden ? ' hid' : ''}" title="Bấm để chọn · Shift + bấm để chọn thêm">${i + 1}. ${label(o)}</button>${o.type === 'image' ? `<button data-sheye="${o.id}" class="eye${o.hidden ? ' off' : ''}" title="${o.hidden ? 'Ảnh đang ẩn — bấm để hiện' : 'Bấm để ẩn ảnh'}">${EYE(!o.hidden)}</button><button data-shlock="${o.id}" class="eye${o.locked ? '' : ' off'}" title="${o.locked ? 'Ảnh đang khoá — bấm để mở khoá' : 'Bấm để khoá ảnh (không bấm chọn / kéo dời được trên khung làm việc)'}">${LOCK(!!o.locked)}</button><button data-shctr="${o.id}" class="eye${o.center ? ' ctr-on' : ' off'}" title="${o.center ? 'Đang cố định giữa safe zone — bấm để kéo tự do (sang mọi ô, kể cả ảnh lớn hơn safe zone)' : 'Đang kéo tự do — bấm để cố định lại giữa safe zone của ô'}">${o.center ? FLIP_ICO.center : FREE_ICO}</button>` : ''}</span>`).join('')}</div>` : ''}
     ${xSel.length ? `<div class="shp-props">
       <div class="multi-h">Đang chọn <b>${xItems().length} ảnh</b> ở <b>${new Set(xSel.map(q => q.cell)).size} ô</b> khác nhau</div>
       ${imgSizeBlock(selImages())}
@@ -3176,6 +3180,11 @@ function bindShapes(box, c) {
   box.querySelectorAll('[data-shadd]').forEach(b => b.onclick = () => {
     const s = addShape(c, b.dataset.shadd); openFolds.add('shapes');
     if (b.dataset.shadd === 'text') { s.text = 'Nhập chữ'; render(); startTextEdit(sel, s); } else rebuild();
+  });
+  box.querySelectorAll('[data-shctr]').forEach(b => b.onclick = () => {
+    const o = (cellOf(sel).shapes || []).find(q => q.id === b.dataset.shctr); if (!o) return;
+    if (o.center) delete o.center; else o.center = 1;
+    toast(o.center ? '⊕ Ảnh cố định giữa safe zone' : '✥ Ảnh kéo tự do — kéo sang ô nào cũng được'); syncImgEye(); rebuild();
   });
   box.querySelectorAll('[data-shlock]').forEach(b => b.onclick = () => {
     const o = (cellOf(sel).shapes || []).find(q => q.id === b.dataset.shlock); if (!o) return; o.locked = !o.locked;
@@ -4566,6 +4575,12 @@ $('tsEye').onclick = () => {
   S.hideTS = !S.hideTS;
   if (S.hideTS) { selShape = null; multiSel = []; selTexts = []; editing = null; if (editGroup) exitGroup(); }
   toast(S.hideTS ? 'Đã ẩn tất cả chữ & hình trong ô' : 'Đã hiện lại chữ & hình trong ô'); syncImgEye(); keepScroll(buildEditor); render();
+};
+$('imgCtr').onclick = () => {
+  const all = allImages(), toCenter = !!S.imgFree;  // đang tự do → chuyển về cố định giữa, và ngược lại
+  S.imgFree = !toCenter; all.forEach(o => { if (toCenter) o.center = 1; else delete o.center; });
+  toast(toCenter ? `⊕ Tất cả ảnh cố định giữa safe zone${all.length ? ` (${all.length} ảnh)` : ''} · ảnh tải lên sau cũng vậy` : `✥ Tất cả ảnh kéo tự do${all.length ? ` (${all.length} ảnh)` : ''} · ảnh tải lên sau cũng vậy`);
+  syncImgEye(); keepScroll(buildEditor); render();
 };
 $('imgLock').onclick = () => {
   const all = allImages(); if (!all.length) return toast('Chưa có ảnh nào trong template');
