@@ -189,8 +189,12 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
   .seg.mini button { padding: 2px 8px; font-size: 11px; flex: none; }
   .colors { margin-left: auto; display: flex; gap: 6px; }
   .op-mini { display: flex; align-items: center; gap: 2px; font-size: 12px; color: #aaa; font-weight: 600; text-transform: none; letter-spacing: 0; }
-  .clr-row { display: flex; gap: 14px; margin: -2px 0 10px; flex-wrap: wrap; }
-  .clr-it { display: flex; align-items: center; gap: 5px; } .clr-it .lbl { font-size: 12px; color: #aaa; }
+  .clr-row { display: flex; gap: 16px; margin: -2px 0 10px; flex-wrap: nowrap; }
+  .clr-it .op-mini { position: relative; flex: none; }
+  .clr-it .op-mini i { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 11px; color: #888; pointer-events: none; }
+  .clr-it .op-mini input { padding-right: 15px !important; -moz-appearance: textfield; }
+  .clr-it .op-mini input::-webkit-inner-spin-button, .clr-it .op-mini input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .clr-it { display: flex; align-items: center; gap: 5px; flex: none; } .clr-it > * { flex: none; } .clr-it .lbl { font-size: 12px; color: #aaa; width: auto !important; min-width: 0 !important; margin: 0 !important; }
   .clr-it input[type=color] { width: 26px; height: 22px; padding: 1px; border-radius: 5px; }
   .clr-it .op-mini input, .colors .op-mini input { flex: none; min-width: 0; max-width: 46px; width: 46px; height: 22px; padding: 1px 4px; background: #1d1e24; border: 1px solid #3a3b45; border-radius: 5px; color: #fff; font: inherit; text-align: right; }
   .colors input[type=color] { width: 26px; height: 22px; padding: 1px; border-radius: 5px; }
@@ -524,8 +528,8 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
   <div class="card">
     <h3>Hiển thị</h3>
     <div class="clr-row">
-      <span class="clr-it" title="Màu nền (vùng xám ngoài các ô) và độ đậm %"><span class="lbl">Nền</span><input id="bg" type="color"><label class="op-mini"><input type="number" id="bgAlpha" min="0" max="100" step="5" title="Độ đậm (opacity) màu nền · 100% = đặc · 0% = trong suốt">%</label></span>
-      <span class="clr-it" title="Màu ô và độ đậm %"><span class="lbl">Ô</span><input id="cellColor" type="color"><label class="op-mini"><input type="number" id="cellAlpha" min="0" max="100" step="5" title="Độ đậm (opacity) màu ô · 100% = đặc · 0% = trong suốt">%</label></span>
+      <span class="clr-it" title="Màu nền (vùng xám ngoài các ô) và độ đậm %"><span class="lbl">Nền</span><input id="bg" type="color"><label class="op-mini"><input type="number" id="bgAlpha" min="0" max="100" step="5" title="Độ đậm (opacity) màu nền · 100% = đặc · 0% = trong suốt"><i>%</i></label></span>
+      <span class="clr-it" title="Màu ô và độ đậm %"><span class="lbl">Ô</span><input id="cellColor" type="color"><label class="op-mini"><input type="number" id="cellAlpha" min="0" max="100" step="5" title="Độ đậm (opacity) màu ô · 100% = đặc · 0% = trong suốt"><i>%</i></label></span>
     </div>
     <label class="check"><input type="checkbox" id="blue">Đường xanh giữa các ô</label>
     <label class="check"><input type="checkbox" id="warn">Chữ "Artwork don't cross this blue line"</label>
