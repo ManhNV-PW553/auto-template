@@ -188,6 +188,8 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
   .seg.mini { margin-left: auto; padding: 2px; gap: 2px; text-transform: none; letter-spacing: 0; }
   .seg.mini button { padding: 2px 8px; font-size: 11px; flex: none; }
   .colors { margin-left: auto; display: flex; gap: 6px; }
+  .op-mini { display: flex; align-items: center; gap: 2px; font-size: 12px; color: #aaa; font-weight: 600; text-transform: none; letter-spacing: 0; }
+  .colors .op-mini input { flex: none; min-width: 0; max-width: 46px; width: 46px; height: 22px; padding: 1px 4px; background: #1d1e24; border: 1px solid #3a3b45; border-radius: 5px; color: #fff; font: inherit; text-align: right; }
   .colors input[type=color] { width: 26px; height: 22px; padding: 1px; border-radius: 5px; }
   #editor { border-left: 1px solid #30313a; }
   h1 { margin: 0; font-size: 24px; color: #ff7a1a; letter-spacing: 1px; }
@@ -518,7 +520,7 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
 
   <div class="card">
     <h3>Hiển thị
-      <span class="colors"><label title="Màu nền"><input id="bg" type="color"></label><label title="Màu ô"><input id="cellColor" type="color"></label></span></h3>
+      <span class="colors"><label title="Màu ô"><input id="cellColor" type="color"></label><label class="op-mini" title="Độ đậm (opacity) của màu ô · 100% = đặc · 0% = trong suốt (cả trên màn hình lẫn file xuất)"><input type="number" id="cellAlpha" min="0" max="100" step="5">%</label></span></h3>
     <label class="check"><input type="checkbox" id="blue">Đường xanh giữa các ô</label>
     <label class="check"><input type="checkbox" id="warn">Chữ "Artwork don't cross this blue line"</label>
     <label class="check"><input type="checkbox" id="guide">Guide theo mép ô</label>
@@ -1044,7 +1046,8 @@ function drawBg(ctx) {
   const { W, H } = geo(); ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H);
   if (S.base) { const b = baseImg(); if (b) ctx.drawImage(b, 0, 0, S.base.w * DPI / S.base.dpi, S.base.h * DPI / S.base.dpi); }
 }
-function drawCells(ctx) { if (S.base) return; ctx.fillStyle = S.cellColor; forCells((r, k) => { if (!isEmpty(r, k)) { shapePath(ctx, pos(r, k)); ctx.fill(); } }); }
+const cellAlpha = () => Math.max(0, Math.min(100, S.cellAlpha ?? 100)) / 100;  // độ đậm màu ô (nhập %)
+function drawCells(ctx, noAlpha) { if (S.base) return; ctx.save(); if (!noAlpha) ctx.globalAlpha *= cellAlpha(); ctx.fillStyle = S.cellColor; forCells((r, k) => { if (!isEmpty(r, k)) { shapePath(ctx, pos(r, k)); ctx.fill(); } }); ctx.restore(); }
 // 3 đường tuỳ chọn trong ô, căn giữa ô, theo hình dạng ô. w/h = 0 → bằng kích thước ô.
 const LINES = {
   cut: { label: 'Die-cut', color: PURPLE, dash: [], width: 6, name: 'Die-cut (tím)' },
@@ -2038,7 +2041,8 @@ function defaultName() {
 
 // ================= LEFT PANEL =================
 function syncInputs() {
-  ['rows', 'cols', 'gap', 'margin', 'product', 'bg', 'cellColor'].forEach(id => $(id).value = S[id]);
+  ['rows', 'cols', 'gap', 'margin', 'product', 'cellColor'].forEach(id => $(id).value = S[id]);
+  $('cellAlpha').value = S.cellAlpha ?? 100;
   ['blue', 'warn', 'guide', 'imgUnder'].forEach(id => $(id).checked = !!S[id]);
   $('cellOpBox').style.display = S.imgUnder ? '' : 'none'; $('cellOp').value = S.cellOp ?? 80;
   $('cw').value = +fmt(S.cw, S.unit); $('ch').value = +fmt(S.ch, S.unit);
@@ -2085,7 +2089,9 @@ document.querySelector('[data-lnk="cell"]').classList.toggle('on', !!LINKS.cell)
 ['rows', 'cols'].forEach(id => $(id).oninput = () => { S[id] = Math.max(1, parseInt($(id).value) || 1); fixSel(); render(); });
 // đổi tên sản phẩm → tên file luôn đi theo (Template_<tên sản phẩm>)
 ['product'].forEach(id => $(id).oninput = () => { S[id] = $(id).value; fnameTouched = false; render(); });
-['bg', 'cellColor'].forEach(id => $(id).oninput = () => { S[id] = $(id).value; render(); });
+['cellColor'].forEach(id => $(id).oninput = () => { S[id] = $(id).value; render(); });
+$('cellAlpha').oninput = () => { const v = +$('cellAlpha').value; if ($('cellAlpha').value !== '' && v >= 0 && v <= 100) { S.cellAlpha = v; render(); } };
+$('cellAlpha').onchange = () => { $('cellAlpha').value = S.cellAlpha ?? 100; };
 ['blue', 'warn', 'guide', 'imgUnder'].forEach(id => $(id).onchange = () => { S[id] = $(id).checked; $('cellOpBox').style.display = S.imgUnder ? '' : 'none'; render(); });
 $('cellOp').oninput = () => { const v = +$('cellOp').value; if ($('cellOp').value !== '' && v >= 0 && v <= 100) { S.cellOp = v; render(); } };
 $('cellOp').onchange = () => { $('cellOp').value = S.cellOp ?? 80; };
@@ -3531,7 +3537,8 @@ function buildLayerTree() {
     return { px: bw * bh, make: () => { const cv = document.createElement('canvas'); cv.width = bw; cv.height = bh; cv.getContext('2d').drawImage(baseOverlay(), 0, 0, bw, bh);
       return [{ name: 'Line & chữ file gốc (phủ trên ảnh)', left: 0, top: 0, canvas: cv, protected: { position: true, composite: true } }]; } };
   })() : null;
-  const cellsG = cells.length ? [{ name: under ? `Cells (${Math.round(cellOp() * 100)}%)` : 'Cells', opened: true, opacity: under ? cellOp() : undefined, children: cells.reverse() }] : [];
+  const cOp = (under ? cellOp() : 1) * cellAlpha();  // độ đậm màu ô (nhập %) × nền ô khi ảnh nằm dưới
+  const cellsG = cells.length ? [{ name: cOp < 1 ? `Cells (${Math.round(cOp * 100)}%)` : 'Cells', opened: true, opacity: cOp < 1 ? cOp : undefined, children: cells.reverse() }] : [];
   const imgsG = imgs.length ? [{ name: 'ẢNH (dưới line & chữ)', opened: true, children: imgs.reverse() }] : [];
   return [bgLeaf, ...(baseLeaf ? [baseLeaf] : []), ...imgsG, ...cellsG,
     ...(ovLeaf ? [ovLeaf] : []),
