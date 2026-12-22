@@ -153,6 +153,7 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
   .al-row button { flex: 1; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; border: 1px solid #3a3b45; background: #24252c; color: #cfd0d6; cursor: pointer; }
   .al-row button:hover:not(:disabled) { border-color: #ff7a1a; color: #fff; }
   .al-row button:disabled { opacity: .3; cursor: default; }
+  .al-row button.on { border-color: #ff7a1a; color: #ffb37a; background: #33261c; }
   .al-sep { width: 6px; }
   .ord-row { display: flex; align-items: center; gap: 3px; margin: 6px 0 2px; }
   .ord-row .lbl { font-size: 12px; color: #aaa; margin-right: 4px; min-width: 30px; }
@@ -1423,6 +1424,39 @@ async function trimImages(list) {
   }
   return n;
 }
+// ---- ảnh "khoá giữa": tâm ảnh luôn nằm đúng giữa safe zone của ô chứa nó (không kéo dời được; đổi kích thước vẫn giữ tâm) ----
+// template tạo trong app: safe zone / die-cut luôn căn giữa ô → tâm = tâm ô.
+// template mở từ Photoshop: tìm khung nét đứt cam (safe zone) trong ảnh file gốc của ô (hàng / cột có nhiều điểm cam) → lấy tâm khung đó.
+const SAFE_C = {};
+function safeCenter(kk) {
+  if (!S.base) return [0, 0];
+  const img = baseImg(); if (!img) return [0, 0];
+  const [r, k] = kk.split('-').map(Number), p = pos(r, k), f = S.base.dpi / DPI;
+  const ck = [S.base.id, kk, p.x, p.y, p.w, p.h].join('|'); if (SAFE_C[ck]) return SAFE_C[ck];
+  let res = [0, 0];
+  try {
+    const x0 = Math.max(0, Math.round(p.x * f)), y0 = Math.max(0, Math.round(p.y * f)), w = Math.round(p.w * f), h = Math.round(p.h * f);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const x = cv.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, x0, y0, w, h, 0, 0, w, h); const d = x.getImageData(0, 0, w, h).data;
+    const rows = new Uint32Array(h), cols = new Uint32Array(w);
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+      const i = (yy * w + xx) * 4, R = d[i], G = d[i + 1], B = d[i + 2];
+      if (R > 190 && G > 60 && G < 175 && B < 90 && R - B > 130) { rows[yy]++; cols[xx]++; }  // cam (safe zone)
+    }
+    const ry = [], cx = []; rows.forEach((n, i) => { if (n > w * 0.3) ry.push(i); }); cols.forEach((n, i) => { if (n > h * 0.3) cx.push(i); });
+    if (ry.length && cx.length) {
+      const top = ry[0], bot = ry[ry.length - 1], lft = cx[0], rgt = cx[cx.length - 1];
+      if (bot - top > h * 0.2 && rgt - lft > w * 0.2) res = [((lft + rgt) / 2 - w / 2) / f, ((top + bot) / 2 - h / 2) / f].map(v => Math.round(v * 2) / 2);
+    }
+  } catch (e) { console.warn(e); }
+  return (SAFE_C[ck] = res);
+}
+function applyImgCenter() {
+  forCells((r, k) => {
+    const kk = key(r, k), c = cellOf(kk); if (c.type === 'empty' || !c.shapes) return;
+    let sc = null; for (const s of c.shapes) if (s.type === 'image' && s.center) { sc = sc || safeCenter(kk); s.x = sc[0]; s.y = sc[1]; }
+  });
+}
 // tự cắt sát viền mọi ảnh trong template (ảnh cũ, ảnh dán / mở từ file khác…) — mỗi ảnh chỉ kiểm tra 1 lần (đánh dấu trim)
 var trimBusy = false;
 async function trimAllImages() {
@@ -1447,7 +1481,8 @@ async function addImageFile(file, kk, ax, ay) {
   const id = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   IMGS[id] = bm; try { await idbPut('img:' + id, data); } catch (e) { console.warn(e); }
   const fit = 1;  // đúng kích thước gốc: 1 px ảnh = 1 px của file (như kéo layer giữa 2 file Photoshop cùng độ phân giải)
-  const s = { id: newShapeId(), type: 'image', src: id, name: file.name || 'Ảnh', x: Math.round(ax || 0), y: Math.round(ay || 0),
+  const sc = safeCenter(kk);  // đặt đúng giữa safe zone của ô, khoá luôn ở giữa
+  const s = { id: newShapeId(), type: 'image', src: id, name: file.name || 'Ảnh', x: sc[0], y: sc[1], center: 1,
     w: Math.max(1, Math.round(bm.width * fit)), h: Math.max(1, Math.round(bm.height * fit)), rot: 0, sw: 0, noStroke: true, trim: 1 };
   (c.shapes = c.shapes || []).push(s); sel = kk; selShape = s.id; multiSel = []; selTexts = [];
   openFolds.add('shapes'); keepScroll(buildEditor); render(); return s;
@@ -1881,7 +1916,8 @@ $('zOut').onclick = () => setZoom(viewZoom / 1.25);
 $('zFit').onclick = $('zVal').onclick = () => { setZoom(1); $('stage').scrollTo(0, 0); };
 addEventListener('resize', () => applyZoom());
 function render() {
-  try { if (!trimBusy && allImages().some(o => !o.trim)) { trimBusy = true; setTimeout(trimAllImages, 200); } } catch (e) {}  // ảnh chưa cắt sát viền → tự cắt
+  try { if (!trimBusy && allImages().some(o => !o.trim)) { trimBusy = true; setTimeout(trimAllImages, 200); } } catch (e) {}
+  try { applyImgCenter(); } catch (e) {}  // ảnh khoá giữa: luôn về giữa safe zone  // ảnh chưa cắt sát viền → tự cắt
   if (VIEW) return renderView();
   const { W, H } = geo(), cv = $('preview');
   scale = wantScale();
@@ -2231,6 +2267,7 @@ $('preview').onpointermove = e => {
     drag.moved = true;
     let nx = Math.round(drag.sx + dx), ny = Math.round(drag.sy + dy);
     if (S.noOverlap && s.type !== 'image' && !inEditGroup(drag.cell)) { const C = cellCenter(drag.cell), c = cellOf(drag.cell); [nx, ny] = nearestFree(pos(C.r, C.k), s, nx, ny, obstaclesFor(C.r, C.k, s, c.shapes)); }
+    if (s.type === 'image' && s.center && !drag.toldCenter) { drag.toldCenter = true; toast('⊕ Ảnh đang khoá ở giữa safe zone — bấm nút ⊕ ở hàng Căn để mở khoá nếu muốn kéo tự do'); }
     if (s.type === 'image' && !e.altKey) {  // ảnh: tâm (hoặc mép) tự hút vào đường guide
       const C = cellCenter(drag.cell), [r0, k0] = drag.cell.split('-').map(Number), [gx, gy] = snapImgGuide(objRect(pos(r0, k0), { ...s, x: nx, y: ny })); nx += gx; ny += gy;
     }
@@ -2934,11 +2971,12 @@ function ALIGN_ROW() {
 }
 // lật ảnh: ngang (đối xứng trái ↔ phải) / dọc (trên ↕ dưới) — áp dụng cho mọi ảnh đang chọn
 const FLIP_ICO = {
+  center: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="1.5" width="13" height="13" stroke-dasharray="2 1.5"/><path d="M8 4v8M4 8h8"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></svg>',
   trim: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 1v11h11"/><path d="M1 4h11v11"/><rect x="6" y="6" width="4" height="4" fill="currentColor" stroke="none"/></svg>',
   x: '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><rect x="7.4" y="1" width="1.2" height="2.2"/><rect x="7.4" y="4.6" width="1.2" height="2.2"/><rect x="7.4" y="8.2" width="1.2" height="2.2"/><rect x="7.4" y="11.8" width="1.2" height="2.2"/><path d="M1 3.5v9l5-4.5z"/><path d="M15 3.5v9l-5-4.5z" fill="none" stroke="currentColor" stroke-width="1"/></svg>',
   y: '<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><rect x="1" y="7.4" width="2.2" height="1.2"/><rect x="4.6" y="7.4" width="2.2" height="1.2"/><rect x="8.2" y="7.4" width="2.2" height="1.2"/><rect x="11.8" y="7.4" width="2.2" height="1.2"/><path d="M3.5 1h9l-4.5 5z"/><path d="M3.5 15h9l-4.5-5z" fill="none" stroke="currentColor" stroke-width="1"/></svg>',
 };
-const FLIP_BTNS = () => selImages().length ? `<span class="al-sep"></span><button data-flip="x" title="Lật ngang ảnh (đối xứng trái ↔ phải)">${FLIP_ICO.x}</button><button data-flip="y" title="Lật dọc ảnh (đối xứng trên ↕ dưới)">${FLIP_ICO.y}</button><button data-trim title="Cắt sát viền: bỏ phần nền trong suốt quanh hình để khung ảnh ôm sát hình (ảnh tải lên mới đã tự cắt)">${FLIP_ICO.trim}</button>` : '';
+const FLIP_BTNS = () => selImages().length ? `<span class="al-sep"></span><button data-flip="x" title="Lật ngang ảnh (đối xứng trái ↔ phải)">${FLIP_ICO.x}</button><button data-flip="y" title="Lật dọc ảnh (đối xứng trên ↕ dưới)">${FLIP_ICO.y}</button><button data-center class="${selImages().every(o => o.center) ? 'on' : ''}" title="Khoá ảnh ở giữa safe zone của ô: ảnh luôn nằm chính giữa, không kéo dời được; đổi kích thước vẫn giữ tâm. Bấm lại để mở khoá (kéo tự do).">${FLIP_ICO.center}</button><button data-trim title="Cắt sát viền: bỏ phần nền trong suốt quanh hình để khung ảnh ôm sát hình (ảnh tải lên mới đã tự cắt)">${FLIP_ICO.trim}</button>` : '';
 function alignItems(kk, items, op) {
   if (!items.length) return;
   const [r, k] = kk.split('-').map(Number), p = pos(r, k), R = items.map(o => objRect(p, o));
@@ -3113,6 +3151,11 @@ function shapesCard(c) {
 function bindShapes(box, c) {
   const rebuild = () => { keepScroll(buildEditor); render(); };
   { const ims = selImages(); if (ims.length) bindImgSize(box, ims); }
+  box.querySelectorAll('[data-center]').forEach(b => b.onclick = () => {
+    const ims = selImages(); if (!ims.length) return; const on = !ims.every(o => o.center);
+    ims.forEach(o => { if (on) o.center = 1; else delete o.center; });
+    toast(on ? `⊕ Đã khoá ${ims.length > 1 ? ims.length + ' ảnh' : 'ảnh'} ở giữa safe zone` : `Đã mở khoá giữa — kéo ảnh tự do`); rebuild();
+  });
   box.querySelectorAll('[data-trim]').forEach(b => b.onclick = async () => {
     const ims = selImages(); if (!ims.length) return;
     const n = await trimImages(ims); toast(n ? `✂ Đã cắt sát viền ${n} ảnh` : 'Ảnh đã sát viền rồi (không có nền trong suốt thừa)'); rebuild();
