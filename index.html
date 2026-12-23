@@ -1853,7 +1853,7 @@ function autoTranslate(src) {
   }, 700);
 }
 // ---- bản web: tự kiểm tra bản mới (GitHub giữ bản cũ trong bộ nhớ đệm tới ~10 phút) → có bản mới thì tự tải lại ----
-const APP_VER = '20261223-1741';
+const APP_VER = '20261223-1746';
 async function checkNewVersion() {
   if (!/^https?:/.test(location.protocol) || APP_VER.startsWith('__')) return;
   try {
@@ -2965,8 +2965,6 @@ function buildEditor() {
       ${seg('lang', [['en', 'EN', 'Tiếng Anh'], ['vi', 'VI', 'Tiếng Việt'], ['both', 'VI + EN', 'Hiện hết phần tiếng Việt, sau đó đến tiếng Anh'],
         ['split', '2 group', '2 group riêng 🇬🇧 ENGLISH / 🇻🇳 TIẾNG VIỆT — trong Photoshop bấm 👁 để bật group này, tắt group kia']], 'mini grow')}</h3>
       ${c.lang === 'split' ? `<div class="inline-row"><span class="f">Bật sẵn trong file</span>${seg('view', [['en', '🇬🇧 EN'], ['vi', '🇻🇳 VI']], 'mini')}</div>` : ''}
-      ${(() => { const n = Object.keys(c.infoOv || {}).length + Object.keys(c.txtOv || {}).length + Object.keys(c.txtStyle || {}).length; return n ? `<div class="info-ov">✏️ Đã chỉnh tay ${n} dòng chữ trong ô (nội dung / màu / cỡ)
-        <button id="infoReset" title="Bỏ mọi dòng đã sửa tay trong ô này, quay về chữ / số liệu gốc">↺ Về tự động</button></div>` : ''; })()}
     </div>`}
     <details class="card fold" data-fold="size" ${openFolds.has('size') ? 'open' : ''}>
       <summary><h3>Kích thước &amp; hình dạng</h3>
