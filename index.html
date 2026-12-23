@@ -189,6 +189,11 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
   .seg.mini button { padding: 2px 8px; font-size: 11px; flex: none; }
   .colors { margin-left: auto; display: flex; gap: 6px; }
   .eyedrop { flex: none; width: 22px; height: 22px; padding: 0; margin-left: -2px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #3a3b45; border-radius: 5px; background: #24252c; color: #cfd0d6; cursor: pointer; }
+  .pick-ring { position: fixed; z-index: 2147483647; width: 34px; height: 34px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(255,255,255,.7), 0 2px 6px rgba(0,0,0,.45); display: flex; flex-direction: column; }
+  .pick-ring i { flex: 1; display: block; }
+  .pick-ring .pk-new { border-radius: 17px 17px 0 0; }
+  .pick-ring .pk-old { border-radius: 0 0 17px 17px; }
+  .pick-ring b { position: absolute; left: 50%; top: 38px; transform: translateX(-50%); font: 600 10px/1 ui-monospace, Consolas, monospace; color: #fff; background: rgba(20,20,24,.85); padding: 2px 4px; border-radius: 3px; white-space: nowrap; }
   .eyedrop:hover { border-color: #ff7a1a; color: #fff; }
   .imfx { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; flex-wrap: wrap; }
   .imfx .imop { position: relative; gap: 6px; } .imfx .imop span { font-size: 11px; color: #aaa; }
@@ -1848,7 +1853,7 @@ function autoTranslate(src) {
   }, 700);
 }
 // ---- bản web: tự kiểm tra bản mới (GitHub giữ bản cũ trong bộ nhớ đệm tới ~10 phút) → có bản mới thì tự tải lại ----
-const APP_VER = '20261223-1734';
+const APP_VER = '20261223-1741';
 async function checkNewVersion() {
   if (!/^https?:/.test(location.protocol) || APP_VER.startsWith('__')) return;
   try {
@@ -1863,31 +1868,86 @@ async function checkNewVersion() {
 setTimeout(checkNewVersion, 1500);
 let lastVerCheck = Date.now();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastVerCheck > 120000) { lastVerCheck = Date.now(); checkNewVersion(); } });
+// ---- ống hút màu riêng: con trỏ nhỏ + vòng xem màu gọn (thay kính lúp to của trình duyệt) ----
+const PICK_CUR = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><path d="M14.2 1.6a2.6 2.6 0 0 1 3.7 3.7l-2.3 2.3.9.9-1.4 1.4-.9-.9-6.9 6.9c-.4.4-1 .7-1.6.8l-1.5.2L2.6 18.5 1.5 17.4l1.6-1.6.2-1.5c.1-.6.4-1.2.8-1.6l6.9-6.9-.9-.9 1.4-1.4.9.9z" fill="#fff" stroke="#000" stroke-width="1"/></svg>') + '") 1 19, crosshair';
+const toHex = (r, g, b) => '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+function parseRGB(c) { const m = c && c.match(/rgba?\(([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+))?/); return m ? [+m[1], +m[2], +m[3], m[4] == null ? 1 : +m[4]] : null; }
+const PICK_TMP = document.createElement('canvas');
+function sampleAt(x, y) {
+  const el = document.elementFromPoint(x, y); if (!el) return null;
+  const px = (src, w, h, r) => {  // đọc 1 điểm ảnh của canvas / ảnh theo toạ độ màn hình
+    const u = (x - r.left) / r.width * w, v = (y - r.top) / r.height * h;
+    if (u < 0 || v < 0 || u >= w || v >= h) return null;
+    try {
+      let ctx;
+      if (src instanceof HTMLCanvasElement) ctx = src.getContext('2d', { willReadFrequently: true });
+      if (!ctx) { PICK_TMP.width = PICK_TMP.height = 1; ctx = PICK_TMP.getContext('2d', { willReadFrequently: true }); ctx.clearRect(0, 0, 1, 1); ctx.drawImage(src, u, v, 1, 1, 0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; return d[3] ? toHex(d[0], d[1], d[2]) : null; }
+      const d = ctx.getImageData(Math.floor(u), Math.floor(v), 1, 1).data;
+      return d[3] ? toHex(d[0], d[1], d[2]) : null;
+    } catch (e) { return null; }
+  };
+  if (el instanceof HTMLCanvasElement) { const c = px(el, el.width, el.height, el.getBoundingClientRect()); if (c) return c; }
+  if (el instanceof HTMLImageElement && el.complete) { const c = px(el, el.naturalWidth, el.naturalHeight, el.getBoundingClientRect()); if (c) return c; }
+  if (el instanceof HTMLInputElement && el.type === 'color') return el.value;
+  if (el instanceof SVGElement) { const f = parseRGB(getComputedStyle(el).fill); if (f && f[3] > 0) return toHex(f[0], f[1], f[2]); }
+  for (let n = el; n && n.nodeType === 1; n = n.parentElement) {  // nền của phần tử (hoặc khối cha)
+    const b = parseRGB(getComputedStyle(n).backgroundColor); if (b && b[3] > 0.05) return toHex(b[0], b[1], b[2]);
+  }
+  return '#ffffff';
+}
+let PICKING = null;
+function pickColor(cur) {
+  if (PICKING) PICKING(null);
+  return new Promise(res => {
+    const ov = document.createElement('div');
+    ov.style.cssText = `position:fixed;inset:0;z-index:2147483646;cursor:${PICK_CUR};background:transparent`;
+    const ring = document.createElement('div'); ring.className = 'pick-ring';
+    ring.innerHTML = `<i class="pk-new"></i><i class="pk-old" style="background:${cur || '#000'}"></i><b></b>`;
+    document.body.append(ov, ring);
+    let hex = null;
+    const move = e => {
+      ov.style.pointerEvents = 'none'; ring.style.display = 'none';
+      hex = sampleAt(e.clientX, e.clientY);
+      ov.style.pointerEvents = ''; ring.style.display = '';
+      ring.querySelector('.pk-new').style.background = hex || 'transparent';
+      ring.querySelector('b').textContent = (hex || '').toUpperCase();
+      const W = innerWidth, H = innerHeight;
+      ring.style.left = (e.clientX + 66 > W ? e.clientX - 50 : e.clientX + 16) + 'px';
+      ring.style.top = (e.clientY + 60 > H ? e.clientY - 56 : e.clientY + 14) + 'px';
+    };
+    const done = v => { PICKING = null; ov.remove(); ring.remove(); removeEventListener('keydown', key, true); res(v); };
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
+    PICKING = done;
+    ov.addEventListener('mousemove', move);
+    ov.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); if (e.button !== 0) return done(null); move(e); done(hex); });
+    ov.addEventListener('contextmenu', e => e.preventDefault());
+    addEventListener('keydown', key, true);
+  });
+}
 // ---- bút hút màu: mỗi ô chọn màu có thêm nút 🖉 hút màu bất kỳ trên màn hình (Chrome / Edge) ----
 const DROP_ICO = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M11.2 1.3a2.1 2.1 0 0 1 3 3l-1.9 1.9.8.8-1.2 1.2-.8-.8-5.6 5.6c-.4.4-.9.6-1.4.7l-1.3.2-.9.9-1.2-1.2.9-.9.2-1.3c.1-.5.3-1 .7-1.4l5.6-5.6-.8-.8 1.2-1.2.8.8z" fill="currentColor"/><path d="m8.3 6.1 1.6 1.6-5.1 5.1c-.2.2-.5.3-.8.4l-.6.1.1-.6c.1-.3.2-.6.4-.8z" fill="#24252c"/></svg>';
-const EYE_BTN = k => ('EyeDropper' in window) ? `<button type="button" class="eyedrop" data-eyefor="${k}" title="Hút màu (như Photoshop): bấm rồi chọn 1 điểm bất kỳ trên màn hình · Esc để huỷ">${DROP_ICO}</button>` : '';
+const EYE_BTN = k => `<button type="button" class="eyedrop" data-eyefor="${k}" title="Hút màu: bấm rồi chọn 1 điểm trong app · Esc / chuột phải để huỷ">${DROP_ICO}</button>`;
 document.addEventListener('click', async e => {  // nút hút màu đặt cạnh ô chọn màu dạng sổ xuống (màu nét / màu tô…)
   const b = e.target.closest('[data-eyefor]'); if (!b) return;
   e.preventDefault(); e.stopPropagation();
   const inp = b.parentElement.querySelector(`input[type=color][data-shc="${b.dataset.eyefor}"]`); if (!inp) return;
   try {
-    const { sRGBHex } = await new EyeDropper().open();
+    const sRGBHex = await pickColor(inp.value); if (!sRGBHex) return;
     if (b.dataset.eyefor === 'fill') { const cb = b.parentElement.querySelector('[data-shfill]'); if (cb && !cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); } }
     const inp2 = document.querySelector(`input[type=color][data-shc="${b.dataset.eyefor}"]`) || inp;  // ô màu có thể vừa vẽ lại
     inp2.value = sRGBHex; inp2.dispatchEvent(new Event('input', { bubbles: true })); inp2.dispatchEvent(new Event('change', { bubbles: true }));
   } catch (err) { /* huỷ */ }
 }, true);
 function addEyedroppers(root) {
-  if (!('EyeDropper' in window)) return;
   (root || document).querySelectorAll('input[type=color]:not([data-eyed])').forEach(inp => {
     inp.dataset.eyed = '1';
     if (inp.closest('.clr-pop')) return;  // ô màu trong bảng sổ xuống: đã có nút hút màu ngay cạnh nút sổ
     const b = document.createElement('button'); b.type = 'button'; b.className = 'eyedrop'; b.innerHTML = DROP_ICO;
-    b.title = 'Hút màu: bấm rồi chọn 1 điểm bất kỳ trên màn hình (Esc để huỷ)';
+    b.title = 'Hút màu: bấm rồi chọn 1 điểm trong app (Esc / chuột phải để huỷ)';
     b.onclick = async e => {
       e.preventDefault(); e.stopPropagation();
       try {
-        const { sRGBHex } = await new EyeDropper().open();
+        const sRGBHex = await pickColor(inp.value); if (!sRGBHex) return;
         inp.value = sRGBHex; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
       } catch (err) { /* huỷ hút màu */ }
     };
