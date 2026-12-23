@@ -190,6 +190,13 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
   .colors { margin-left: auto; display: flex; gap: 6px; }
   .eyedrop { flex: none; width: 22px; height: 22px; padding: 0; margin-left: -2px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #3a3b45; border-radius: 5px; background: #24252c; color: #cfd0d6; cursor: pointer; }
   .eyedrop:hover { border-color: #ff7a1a; color: #fff; }
+  .imfx { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; flex-wrap: wrap; }
+  .imfx .imop { position: relative; gap: 6px; } .imfx .imop span { font-size: 11px; color: #aaa; }
+  .imfx .imop input { width: 54px; height: 26px; padding: 2px 16px 2px 6px; background: #1d1e24; border: 1px solid #3a3b45; border-radius: 6px; color: #fff; text-align: right; -moz-appearance: textfield; }
+  .imfx .imop input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .imfx .imop i { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 11px; color: #888; pointer-events: none; }
+  .imfx button { height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid #3a3b45; background: #24252c; color: #ddd; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .imfx button.on { border-color: #ff7a1a; color: #ffb37a; background: #33261c; } .imfx button:disabled { opacity: .4; cursor: default; }
   .op-mini { display: flex; align-items: center; gap: 2px; font-size: 12px; color: #aaa; font-weight: 600; text-transform: none; letter-spacing: 0; }
   .disp-row { display: flex; align-items: center; gap: 14px; margin: -2px 0 10px; flex-wrap: nowrap; }
   .clr-it .op-mini { position: relative; flex: none; }
@@ -1265,8 +1272,35 @@ function drawShape(ctx, cx, cy, s) {
 function drawShapes(ctx) {
   forCells((r, k) => {
     const c = cellOf(key(r, k)); if (c.type === 'empty' || !c.shapes || !c.shapes.length) return;
-    const p = pos(r, k); c.shapes.forEach(s => drawShape(ctx, p.x + p.w / 2, p.y + p.h / 2, s));
+    const p = pos(r, k); drawCellShapes(ctx, p, c.shapes);
   });
+}
+// ---- clipping mask ảnh (như Photoshop): ảnh có clip = true chỉ hiện trong phần hình của ảnh thường nằm ngay dưới nó (cùng ô) ----
+const clipBaseIdx = (list, i) => { for (let j = i - 1; j >= 0; j--) { const o = list[j]; if (o.type !== 'image') return -1; if (!o.clip) return j; } return -1; };
+const isClipped = (list, s) => s.type === 'image' && !!s.clip && clipBaseIdx(list, list.indexOf(s)) >= 0;
+function drawCellShapes(ctx, p, list) {
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    if (s.type === 'image' && !s.clip) {
+      let j = i + 1; while (j < list.length && list[j].type === 'image' && list[j].clip) j++;
+      if (j > i + 1) { drawClipGroup(ctx, cx, cy, p, s, list.slice(i + 1, j)); i = j - 1; continue; }
+    }
+    drawShape(ctx, cx, cy, s);
+  }
+}
+function drawClipGroup(ctx, cx, cy, p, base, clips) {
+  if (DRAW_FILTER === 'noimg' || (base.hidden && !SHOW_HIDDEN)) return;
+  const R = objRect(p, base), m = ctx.getTransform(), sc = Math.hypot(m.a, m.b) || 1;
+  let k = sc; const big = Math.max(R.w, R.h) * k; if (big > 6000) k *= 6000 / big;  // giới hạn bộ nhớ
+  const W = Math.max(1, Math.ceil(R.w * k)), H = Math.max(1, Math.ceil(R.h * k));
+  const off = document.createElement('canvas'); off.width = W; off.height = H; const o = off.getContext('2d');
+  o.setTransform(k, 0, 0, k, -R.x * k, -R.y * k);
+  drawShape(o, cx, cy, { ...base, opacity: 1 });
+  o.globalCompositeOperation = 'source-atop';
+  clips.forEach(cs => drawShape(o, cx, cy, cs));
+  ctx.save(); if (base.opacity != null && base.opacity < 1) ctx.globalAlpha *= base.opacity;
+  ctx.drawImage(off, R.x, R.y, R.w, R.h); ctx.restore();
 }
 // khung bao (đã xoay) của hình, nới thêm cho nét / góc nhọn — dùng khi xuất layer PSD
 function shapeBBox(p, s) {
@@ -1814,7 +1848,7 @@ function autoTranslate(src) {
   }, 700);
 }
 // ---- bản web: tự kiểm tra bản mới (GitHub giữ bản cũ trong bộ nhớ đệm tới ~10 phút) → có bản mới thì tự tải lại ----
-const APP_VER = '20261223-1711';
+const APP_VER = '20261223-1722';
 async function checkNewVersion() {
   if (!/^https?:/.test(location.protocol) || APP_VER.startsWith('__')) return;
   try {
@@ -1862,6 +1896,16 @@ function addEyedroppers(root) {
 }
 new MutationObserver(() => addEyedroppers()).observe(document.body, { childList: true, subtree: true });
 setTimeout(addEyedroppers, 0);
+function toggleClip() {
+  const ims = selImages(); if (!ims.length) return toast('Chọn ảnh cần clipping mask');
+  const on = !ims.every(o => o.clip); let n = 0;
+  ims.forEach(o => {
+    if (!on) { delete o.clip; n++; return; }
+    const cellK = xSel.length ? (xSel.find(q => q.id === o.id) || {}).cell : sel, list = cellK && cellOf(cellK).shapes || [], i = list.indexOf(o);
+    if (i > 0 && list[i - 1].type === 'image') { o.clip = true; n++; }
+  });
+  toast(on ? (n ? `⬚↓ Clipping mask ${n} ảnh vào ảnh nằm ngay dưới` : 'Cần có ảnh khác nằm ngay dưới (tải trước) trong cùng ô để clipping mask') : `Đã bỏ clipping mask ${n} ảnh`);
+}
 // ---- con mắt 👁 ẩn / hiện ảnh ----
 const EYE = on => on ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>'
   : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.9 17.9A10.4 10.4 0 0 1 12 19c-7 0-11-7-11-7a18.5 18.5 0 0 1 5.1-5.9M9.9 5.2A9.1 9.1 0 0 1 12 5c7 0 11 7 11 7a18.5 18.5 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2"/><path d="M1 1l22 22"/></svg>';
@@ -3187,6 +3231,17 @@ const ORD_MSG = { top: '⏫ Đã đưa lên trên cùng', up: '🔼 Đã đưa l
 let IMG_U = LS.get('at_img_unit', 'px');
 const imgUnit = () => ['px', 'cm', 'in'].includes(IMG_U) ? IMG_U : 'px';
 const selImages = () => { if (xSel.length) return xItems().map(o => o.s).filter(o => o.type === 'image'); if (!sel) return []; const c = cellOf(sel); return (multiSel.length ? selItems() : [curShape(c)]).filter(o => o && o.type === 'image'); };
+// ô chỉnh ảnh: opacity % + clipping mask
+function imgFxBlock(items, list) {
+  if (!items.length) return '';
+  const op = items.map(o => Math.round((o.opacity ?? 1) * 100)), same = op.every(v => v === op[0]);
+  const canClip = !list || items.some(o => { const i = list.indexOf(o); return i > 0 && clipBaseIdx(list, i) >= 0 || (i > 0 && list[i - 1].type === 'image'); });
+  const on = items.every(o => o.clip);
+  return `<div class="imfx">
+    <label class="op-mini imop" title="Độ đậm (opacity) của ảnh · 100% = rõ · 0% = trong suốt"><span>Opacity</span><input type="number" data-imop min="0" max="100" step="5" value="${same ? op[0] : ''}" placeholder="—"><i>%</i></label>
+    <button data-imclip class="${on ? 'on' : ''}" ${canClip || on ? '' : 'disabled'} title="Clipping mask (Ctrl+Alt+G): ảnh này chỉ hiện trong phần hình của ảnh nằm ngay dưới nó trong cùng ô — như Photoshop. ${canClip || on ? '' : 'Cần có 1 ảnh khác nằm ngay dưới ảnh này (tải trước) trong cùng ô.'}">⬚↓ Clipping mask${on ? ' ✓' : ''}</button>
+  </div>`;
+}
 function imgSizeBlock(items) {
   if (!items.length) return '';
   const u = imgUnit(), same = f => items.every(o => o[f] === items[0][f]) ? +fmt(items[0][f], u) : '';
@@ -3254,12 +3309,12 @@ function shapesCard(c) {
       const all = ims.every(o => isOn(o)); return `<label class="shp-all" title="Chọn / bỏ chọn cùng lúc tất cả ảnh trong ô này (không tính ảnh đang ẩn / khoá)"><input type="checkbox" data-shall ${all ? 'checked' : ''}>Tất cả ảnh</label>`; })()}${list.map((o, i) => `<span class="shp-it"><button data-shsel="${o.id}" class="${isOn(o) ? 'on' : ''}${o.hidden ? ' hid' : ''}" title="Bấm để chọn · Shift + bấm để chọn thêm">${i + 1}. ${label(o)}</button>${o.type === 'image' ? `<button data-sheye="${o.id}" class="eye${o.hidden ? ' off' : ''}" title="${o.hidden ? 'Ảnh đang ẩn — bấm để hiện' : 'Bấm để ẩn ảnh'}">${EYE(!o.hidden)}</button><button data-shlock="${o.id}" class="eye${o.locked ? '' : ' off'}" title="${o.locked ? 'Ảnh đang khoá — bấm để mở khoá' : 'Bấm để khoá ảnh (không bấm chọn / kéo dời được trên khung làm việc)'}">${LOCK(!!o.locked)}</button><button data-shctr="${o.id}" class="eye${o.center ? ' ctr-on' : ' off'}" title="${o.center ? 'Đang cố định giữa safe zone — bấm để kéo tự do (sang mọi ô, kể cả ảnh lớn hơn safe zone)' : 'Đang kéo tự do — bấm để cố định lại giữa safe zone của ô'}">${o.center ? FLIP_ICO.center : FREE_ICO}</button>` : ''}</span>`).join('')}</div>` : ''}
     ${xSel.length ? `<div class="shp-props">
       <div class="multi-h">Đang chọn <b>${xItems().length} ảnh</b> ở <b>${new Set(xSel.map(q => q.cell)).size} ô</b> khác nhau</div>
-      ${imgSizeBlock(selImages())}
+      ${imgSizeBlock(selImages())}${imgFxBlock(selImages())}
       <div class="al-row"><span class="lbl">Lật</span>${FLIP_BTNS().replace('<span class="al-sep"></span>', '')}</div>
       <div class="hint">Kéo 1 ảnh = dời tất cả · mũi tên dời 1px (Shift = 10px) · Delete xoá · Shift + bấm ảnh để thêm / bớt · Esc bỏ chọn</div>
     </div>` : multiSel.length > 1 ? `<div class="shp-props">
       <div class="multi-h">Đang chọn <b>${multiSel.length} mục</b></div>
-      ${imgSizeBlock(selImages())}
+      ${imgSizeBlock(selImages())}${imgFxBlock(selImages(), c.shapes)}
       ${ALIGN_ROW()}
       ${ORD_ROW}
       <div class="shp-tools"><button data-grp class="ok">▣ Gộp nhóm (Ctrl+G)</button><button data-mdel class="del">🗑 Xoá</button></div>
@@ -3302,7 +3357,7 @@ function shapesCard(c) {
           : T.lock ? fld('wh', `Cỡ ${uSel()}`, num(s.w), 'min="0"') + '<div></div>'
           : `<div class="lnk-row lnk-cell${s.type === 'image' ? ' full' : ''}">${fld('w', `Rộng ${uSel()}`, num(s.w), 'min="0"')}<div class="lnk-mid">${lnkBtn('shape')}</div>${fld('h', `Cao ${uSel()}`, num(s.h), 'min="0"')}</div>`}
       </div>
-      ${s.type === 'image' ? imgSizeBlock([s]) : ''}
+      ${s.type === 'image' ? imgSizeBlock([s]) + imgFxBlock([s], c.shapes) : ''}
       <div class="clr-dd-row">
         <span class="lbl">Màu nét</span>
         <details class="clr-dd"><summary title="Chọn màu nét"><span class="clr-chip" style="background:${s.color || INK}"></span><span class="clr-car">▾</span></summary>
@@ -3326,6 +3381,11 @@ function bindShapes(box, c) {
     ims.forEach(o => { if (on) o.center = 1; else delete o.center; });
     toast(on ? `⊕ Đã khoá ${ims.length > 1 ? ims.length + ' ảnh' : 'ảnh'} ở giữa safe zone` : `Đã mở khoá giữa — kéo ảnh tự do`); rebuild();
   });
+  box.querySelectorAll('[data-imop]').forEach(inp => {
+    inp.oninput = () => { const v = +inp.value; if (inp.value === '' || v < 0 || v > 100) return; selImages().forEach(o => { if (v >= 100) delete o.opacity; else o.opacity = v / 100; }); curSrc = 'imop'; render(); };
+    inp.onchange = () => { curSrc = null; rebuild(); };
+  });
+  box.querySelectorAll('[data-imclip]').forEach(b => b.onclick = () => { toggleClip(); rebuild(); });
   box.querySelectorAll('[data-trim]').forEach(b => b.onclick = async () => {
     const ims = selImages(); if (!ims.length) return;
     const n = await trimImages(ims); toast(n ? `✂ Đã cắt sát viền ${n} ảnh` : 'Ảnh đã sát viền rồi (không có nền trong suốt thừa)'); rebuild();
@@ -3475,6 +3535,7 @@ function bindShapes(box, c) {
 document.addEventListener('keydown', e => {
   const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
   if (e.key === 'Escape' && selTexts.length) { selTexts = []; keepScroll(buildEditor); render(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.altKey && (e.key === 'g' || e.key === 'G') && selImages().length) { e.preventDefault(); toggleClip(); keepScroll(buildEditor); render(); return; }
   if (xSel.length && !e.ctrlKey && !e.metaKey && !e.altKey) {  // ảnh chọn ở nhiều ô
     const its = xItems(), st3 = e.shiftKey ? 10 : 1, m3 = { ArrowLeft: [-st3, 0], ArrowRight: [st3, 0], ArrowUp: [0, -st3], ArrowDown: [0, st3] }[e.key];
     if (e.key === 'Escape') { xSel = []; keepScroll(buildEditor); render(); return; }
@@ -3663,8 +3724,8 @@ function buildLayerTree() {
       if (under && s.type === 'image') {
         const sb = shapeBBox(p, s); checkBox(sb, `Ảnh ô ${r + 1}-${k + 1}`);
         const n = imgs.length + 1;
-        imgs.push({ px: sb.w * sb.h, make: () => [{ name: `Ảnh ${n} · ô ${r + 1}-${k + 1}`, left: sb.x, top: sb.y, hidden: !!s.hidden, ...(s.locked ? { protected: { position: true } } : {}),
-          canvas: boxCanvas(sb, cx => withShown(() => drawShape(cx, p.x + p.w / 2, p.y + p.h / 2, s))) }] });
+        imgs.push({ px: sb.w * sb.h, make: () => [{ name: `Ảnh ${n} · ô ${r + 1}-${k + 1}`, left: sb.x, top: sb.y, hidden: !!s.hidden, ...(s.locked ? { protected: { position: true } } : {}), ...(isClipped(cellOf(key(r, k)).shapes || [], s) ? { clipping: true } : {}), ...(s.opacity != null && s.opacity < 1 ? { opacity: s.opacity } : {}),
+          canvas: boxCanvas(sb, cx => withShown(() => drawShape(cx, p.x + p.w / 2, p.y + p.h / 2, { ...s, opacity: 1 }))) }] });
         return null;
       }
       if (T.group) {
@@ -3674,8 +3735,8 @@ function buildLayerTree() {
       if (T.text)  // chữ tự gõ → text layer sửa được trong Photoshop
         return (s.text || '').trim() ? { px: 1e5, make: () => hideTS(withShown(() => withRec(cx => drawShape(cx, p.x + p.w / 2, p.y + p.h / 2, s), { x: 0, y: 0, w: 1, h: 1 })).texts) } : null;
       const sb = shapeBBox(p, s); checkBox(sb, `Hình ${i + 1} ô ${r + 1}-${k + 1}`);
-      return { px: sb.w * sb.h, make: () => [{ name: s.type === 'image' ? `Ảnh ${i + 1}` : `Hình ${i + 1}: ${T.name}`, left: sb.x, top: sb.y, hidden: s.type === 'image' ? !!s.hidden : !!S.hideTS, ...(s.type === 'image' && s.locked ? { protected: { position: true } } : {}),
-        canvas: boxCanvas(sb, cx => withShown(() => drawShape(cx, p.x + p.w / 2, p.y + p.h / 2, s))) }] };
+      return { px: sb.w * sb.h, make: () => [{ name: s.type === 'image' ? `Ảnh ${i + 1}` : `Hình ${i + 1}: ${T.name}`, left: sb.x, top: sb.y, hidden: s.type === 'image' ? !!s.hidden : !!S.hideTS, ...(s.type === 'image' && s.locked ? { protected: { position: true } } : {}), ...(isClipped(cellOf(key(r, k)).shapes || [], s) ? { clipping: true } : {}), ...(s.type === 'image' && s.opacity != null && s.opacity < 1 ? { opacity: s.opacity } : {}),
+        canvas: boxCanvas(sb, cx => withShown(() => drawShape(cx, p.x + p.w / 2, p.y + p.h / 2, s.type === 'image' ? { ...s, opacity: 1 } : s))) }] };
     };
     (c.shapes || []).forEach((s, i) => { const n = shapeNode(s, i); if (n) kids.push(n); });
     const b = grow(p, 4);
@@ -3802,7 +3863,7 @@ async function buildPNG(prog) {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
   withFilter('img', () => forCells((r, k) => {
     const c = cellOf(key(r, k)); if (c.type === 'empty' || !c.shapes) return;
-    const p = pos(r, k); c.shapes.forEach(s => drawShape(ctx, p.x + p.w / 2, p.y + p.h / 2, s));
+    const p = pos(r, k); drawCellShapes(ctx, p, c.shapes);
   }));
   prog('Nén PNG', 0.6); await tick();
   const blob = await new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('Trình duyệt không tạo được PNG (khổ quá lớn).')), 'image/png'));
