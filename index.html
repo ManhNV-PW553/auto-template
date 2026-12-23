@@ -960,11 +960,20 @@ const hitRec = (p, y0, info) => {
   HITREC.push({ ...info, x: p.x + ind + (info.dx || 0), y: y0 + (info.dy || 0), w: info.w || p.w - ind, h: p.y - y0 });
 };
 let CURMAXR = null;  // mép phải ô đang vẽ (khung chữ kéo rộng tối đa tới đây)
+// Chú thích thêm sau đi XUỐNG DƯỚI các chữ / hình người dùng đã đặt trong ô (không chen vào giữa, không đẩy chúng đi):
+// các hình / nhóm / chữ tự thêm (trừ ảnh, mục đang ẩn) là "vật cản" — dòng chú thích gặp vật cản thì nhảy xuống ngay dưới nó.
+let CUROBS = null;
+function cellObstacles(kk) {
+  const c = S.cells[kk]; if (!c || !(c.shapes || []).length || S.hideTS) return null;
+  const [r, k] = kk.split('-').map(Number), p = pos(r, k);
+  const out = c.shapes.filter(s => s.type !== 'image' && !s.hidden).map(s => { try { return bodyRect(p, s); } catch (e) { return null; } }).filter(Boolean);
+  return out.length ? out : null;
+}
 function layoutCell(...a) {
-  const prev = CURCELL, prevR = CURMAXR; CURCELL = a[1];
+  const prev = CURCELL, prevR = CURMAXR, prevO = CUROBS; CURCELL = a[1];
   const kk = Object.keys(S.cells).find(q => S.cells[q] === a[1]);
-  if (kk) { const [r, k] = kk.split('-').map(Number), p = pos(r, k); CURMAXR = p.x + p.w - Math.round(12 * DPI / 300); }
-  try { return layoutCell0(...a); } finally { CURCELL = prev; CURMAXR = prevR; }
+  if (kk) { const [r, k] = kk.split('-').map(Number), p = pos(r, k); CURMAXR = p.x + p.w - Math.round(12 * DPI / 300); CUROBS = cellObstacles(kk); }
+  try { return layoutCell0(...a); } finally { CURCELL = prev; CURMAXR = prevR; CUROBS = prevO; }
 }
 function layoutCell0(ctx, cell, x, y0, w, u, dry, footY = 0) {
   const p = new Pen(ctx, x, y0, w, dry), HS = 46 * u, BS = 35 * u;
@@ -973,6 +982,18 @@ function layoutCell0(ctx, cell, x, y0, w, u, dry, footY = 0) {
   if (hasInfo(cell)) drawInfo(p, cell, u);
   // tắt "Ghi chú" → không vẽ chú thích (vẫn giữ lựa chọn để bật lại)
   if (!hasNote(cell)) return { top: p.y - y0, foot: 0 };
+  // vùng chữ đã chiếm (từng đoạn) — để hình tự thêm nằm giữa các đoạn mà không bị đẩy
+  const segs = []; let segY = y0;
+  const OG = 18 * u;  // khoảng cách dưới vật cản
+  const avoid = h => {  // trước khi viết 1 dòng cao h: nếu đè lên vật cản → nhảy xuống ngay dưới vật cản
+    if (!CUROBS) return;
+    for (let guard = 0; guard < 20; guard++) {
+      const o = CUROBS.find(R => R.y < p.y + h && R.y + R.h > p.y && R.x < p.x + p.w && R.x + R.w > p.x);
+      if (!o) return;
+      if (p.y > segY) segs.push([segY, p.y]);
+      p.y = o.y + o.h + OG; segY = p.y;
+    }
+  };
   // Gom theo ngôn ngữ: toàn bộ phần tiếng Việt trước, rồi toàn bộ phần tiếng Anh — không đan xen từng dòng.
   // Khối note cố định (blk) đi theo ngôn ngữ riêng của khối, kể cả khi ô chỉ chọn 1 ngôn ngữ.
   const langs = langsOf(cell);
@@ -992,16 +1013,18 @@ function layoutCell0(ctx, cell, x, y0, w, u, dry, footY = 0) {
     if (!first) p.gap(BS * 0.5);
     first = false;
     if (lines.length || cust.length) {
+      avoid(HS * 0.95 * 1.4 + BS * 1.4);  // tiêu đề CHÚ Ý đi liền với dòng đầu
       p.text(L === 'vi' ? 'CHÚ Ý:' : 'NOTE:', { size: HS * 0.95, bold: 1, color: RED, lh: 1.4, k: 'noteHead.' + L });
-      lines.forEach(o => p.text('- ' + o.t, { size: BS, lh: 1.4, sk: `note:${o.n.id}@${L}`, hit: { kind: 'note', id: o.n.id, lang: L } }));
-      cust.forEach((t, i) => p.text('- ' + t, { size: BS, lh: 1.4, k: 'custom.' + i }));
+      lines.forEach(o => { avoid(BS * 1.4); p.text('- ' + o.t, { size: BS, lh: 1.4, sk: `note:${o.n.id}@${L}`, hit: { kind: 'note', id: o.n.id, lang: L } }); });
+      cust.forEach((t, i) => { avoid(BS * 1.4); p.text('- ' + t, { size: BS, lh: 1.4, k: 'custom.' + i }); });
     }
     for (const n of items) {
       const ty = p.y;
-      if (n.s === 'blk') drawBlock(p, n, BS, HS);
-      else if (n.s !== 'n') { p.gap(BS * 0.3); drawStar(p, n, cell, u, [L]); }
+      if (n.s === 'blk') { avoid(BS * 2.8); drawBlock(p, n, BS, HS); }
+      else if (n.s !== 'n') { p.gap(BS * 0.3); avoid(BS * 2.8); drawStar(p, n, cell, u, [L]); }
     }
   }
+  if (p.y > segY) segs.push([segY, p.y]);
   const fp = new Pen(ctx, x, footY, w, dry);
   const foot = cell.foot.map(id => noteOf(cell, id)).filter(n => n && n.s !== 'fig');
   for (const L of LANG_ORDER) for (const n of foot) {
@@ -1011,7 +1034,7 @@ function layoutCell0(ctx, cell, x, y0, w, u, dry, footY = 0) {
     else if (n.s === 'blk') drawBlock(fp, n, BS, HS);
     else drawStar(fp, n, cell, u, [L]);
   }
-  return { top: p.y - y0, foot: fp.y - footY };
+  return { top: p.y - y0, foot: fp.y - footY, segs: segs.length > 1 ? segs : null };
 }
 // Chạy fn với ngôn ngữ ô tạm đặt = L (dùng cho chế độ 'split': 2 group EN / VI riêng)
 function withLang(cell, L, fn) { const old = cell.lang; cell.lang = L; cell._split = 1; try { return fn(); } finally { cell.lang = old; delete cell._split; } }
@@ -1041,11 +1064,12 @@ function contentLayout(cell, r, k) {
 const contentCache = new Map();
 function contentRects(r, k) {
   const cell = cellOf(key(r, k)); if (cell.type === 'empty') return [];
-  const ck = JSON.stringify([{ ...cell, shapes: 0 }, pos(r, k), geo(), S.product, S.sizes, DPI]);
+  const ck = JSON.stringify([{ ...cell, shapes: 0 }, pos(r, k), geo(), S.product, S.sizes, DPI, cellObstacles(key(r, k)), !!S.hideTS]);
   if (contentCache.has(ck)) return contentCache.get(ck);
   const L = cell.lang === 'split' ? withLang(cell, cell.view || 'en', () => contentLayout(cell, r, k)) : contentLayout(cell, r, k);
   const out = [];
-  if (L.m.top > 20 * L.u) out.push({ x: L.x, y: L.top, w: L.w, h: L.m.top });
+  if (L.m.segs) L.m.segs.forEach(([a, b]) => { if (b - a > 2) out.push({ x: L.x, y: a, w: L.w, h: b - a }); });  // chữ chia đoạn quanh hình tự thêm
+  else if (L.m.top > 20 * L.u) out.push({ x: L.x, y: L.top, w: L.w, h: L.m.top });
   if (L.m.foot > 1) out.push({ x: L.x, y: L.bot - L.m.foot, w: L.w, h: L.m.foot });
   if (contentCache.size > 300) contentCache.clear();
   contentCache.set(ck, out); return out;
