@@ -1814,7 +1814,7 @@ function autoTranslate(src) {
   }, 700);
 }
 // ---- bản web: tự kiểm tra bản mới (GitHub giữ bản cũ trong bộ nhớ đệm tới ~10 phút) → có bản mới thì tự tải lại ----
-const APP_VER = '20261223-1655';
+const APP_VER = '20261223-1704';
 async function checkNewVersion() {
   if (!/^https?:/.test(location.protocol) || APP_VER.startsWith('__')) return;
   try {
@@ -3039,7 +3039,19 @@ function buildEditor() {
     editing = editing === b.dataset.edit ? null : b.dataset.edit; rebuild();
     const t = box.querySelector(`[data-ed="${editing}"]`); if (t) t.focus();
   });
-  box.querySelectorAll('[data-done]').forEach(b => b.onclick = () => { editing = null; rebuild(); });
+  box.querySelectorAll('[data-done]').forEach(b => b.onclick = () => {
+    const id = editing, n = id && noteOf(c, id);
+    const mine = id && (isUser(id) || String(id).startsWith('own')), picked0 = id && (c.body.includes(id) || c.foot.includes(id));
+    if (n && n.s !== 'fig' && (mine || picked0) && ((n.vi || '').trim() || (n.en || '').trim() || (n.lines || []).length)) {  // ✓ Xong → cập nhật luôn vào ô đang làm
+      if (!c.body.includes(id) && !c.foot.includes(id)) (n.s === 'n' || n.s === 'blk' ? c.body : c.foot).push(id);
+      if (!hasNote(c)) c.type = hasInfo(c) ? 'both' : 'note';
+      if (n.s === 'n') {
+        c.nl = c.nl || {}; const want = LIST_LANG === 'vi' || LIST_LANG === 'en' ? LIST_LANG : 'both', cur = c.nl[id];
+        c.nl[id] = want === 'both' || !cur ? want : cur === want ? cur : 'both';
+      }
+    }
+    editing = null; rebuild();
+  });
   box.querySelectorAll('[data-ed]').forEach(el => el.oninput = () => {
     const id = el.dataset.ed, fld = el.dataset.fld, val = fld === 'lines' ? el.value.split('\n').filter(s => s.trim()) : el.value;
     if (TR_FILL) el.dataset.auto = '1'; else { delete el.dataset.auto; if (fld === 'vi' || fld === 'en') autoTranslate(el); }
@@ -3049,6 +3061,7 @@ function buildEditor() {
     // sửa câu chưa tick → tự tick để thấy ngay trên preview
     if (!c.body.includes(id) && !c.foot.includes(id)) {
       const n = noteOf(c, id); (n.s === 'n' || n.s === 'blk' ? c.body : c.foot).push(id);
+      if (n.s === 'n') { c.nl = c.nl || {}; c.nl[id] = LIST_LANG === 'vi' || LIST_LANG === 'en' ? LIST_LANG : 'both'; }
       const cb = el.closest('.nwrap').querySelector('input[type=checkbox]'); if (cb) cb.checked = true;
     }
     render();
@@ -3078,6 +3091,7 @@ function buildEditor() {
     USER_LIB.push(n); LIB.push(n); LIBM[n.id] = n; saveUserLib();
     if (!hasNote(c)) c.type = hasInfo(c) ? 'both' : 'note';
     (n.s === 'n' ? c.body : c.foot).push(n.id);
+    c.nl = c.nl || {}; c.nl[n.id] = LIST_LANG === 'vi' || LIST_LANG === 'en' ? LIST_LANG : 'both';  // câu mới: dùng đúng ngôn ngữ của tab đang chọn (VI + EN = cả hai)
     openGroups.add(g); editing = n.id; rebuild();
     const t = box.querySelector(`[data-ed="${n.id}"][data-fld="${LIST_LANG === 'en' ? 'en' : 'vi'}"]`) || box.querySelector(`[data-ed="${n.id}"]`);
     if (t) { t.closest('.nwrap').scrollIntoView({ block: 'nearest' }); t.focus(); }
