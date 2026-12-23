@@ -1782,8 +1782,39 @@ function snapImgGuide(R) {
   };
   return [best(g.v, R.x, R.w), best(g.h, R.y, R.h)];
 }
+// ---- tự dịch chú thích: gõ Tiếng Việt → tự điền English, gõ English → tự điền Tiếng Việt ----
+// chỉ điền vào ô bên kia khi ô đó đang trống hoặc do app tự dịch trước đó (ô bạn tự gõ thì không ghi đè)
+let TR_FILL = false;
+async function translateText(text, sl, tl) {
+  try {
+    const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(text)}`);
+    const j = await r.json(); const out = (j[0] || []).map(x => x[0]).join(''); if (out) return out;
+  } catch (e) { /* thử nguồn khác */ }
+  const r2 = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sl}|${tl}`);
+  const j2 = await r2.json(); return (j2.responseData && j2.responseData.translatedText) || '';
+}
+function autoTranslate(src) {
+  const fld = src.dataset.fld, other = fld === 'vi' ? 'en' : 'vi';
+  const tgt = src.parentElement && src.parentElement.querySelector(`textarea[data-ed="${src.dataset.ed}"][data-fld="${other}"]`);
+  if (!tgt || (tgt.value.trim() && !tgt.dataset.auto)) return;
+  clearTimeout(src._trT);
+  src._trT = setTimeout(async () => {
+    const text = src.value.trim(), seq = (src._trSeq = (src._trSeq || 0) + 1);
+    if (!text) return;
+    const ph = tgt.placeholder; tgt.placeholder = '🌐 Đang dịch…';
+    try {
+      // giữ phần {tô cam}: thay bằng mã tạm để bản dịch không làm hỏng dấu ngoặc
+      const keep = []; const masked = text.replace(/\{([^}]*)\}/g, (m, x) => { keep.push(x); return `[[${keep.length - 1}]]`; });
+      let out = await translateText(masked, fld, other);
+      out = out.replace(/\[\[\s*(\d+)\s*\]\]/g, (m, i) => keep[+i] != null ? `{${keep[+i]}}` : m);
+      if (seq !== src._trSeq || !out || !tgt.isConnected || (tgt.value.trim() && !tgt.dataset.auto)) return;
+      tgt.value = out; TR_FILL = true; try { tgt.dispatchEvent(new Event('input', { bubbles: true })); } finally { TR_FILL = false; }
+    } catch (e) { toast('⚠ Không dịch được (kiểm tra mạng)'); }
+    finally { tgt.placeholder = ph; }
+  }, 700);
+}
 // ---- bản web: tự kiểm tra bản mới (GitHub giữ bản cũ trong bộ nhớ đệm tới ~10 phút) → có bản mới thì tự tải lại ----
-const APP_VER = '20261223-1649';
+const APP_VER = '20261223-1655';
 async function checkNewVersion() {
   if (!/^https?:/.test(location.protocol) || APP_VER.startsWith('__')) return;
   try {
@@ -3011,6 +3042,7 @@ function buildEditor() {
   box.querySelectorAll('[data-done]').forEach(b => b.onclick = () => { editing = null; rebuild(); });
   box.querySelectorAll('[data-ed]').forEach(el => el.oninput = () => {
     const id = el.dataset.ed, fld = el.dataset.fld, val = fld === 'lines' ? el.value.split('\n').filter(s => s.trim()) : el.value;
+    if (TR_FILL) el.dataset.auto = '1'; else { delete el.dataset.auto; if (fld === 'vi' || fld === 'en') autoTranslate(el); }
     if (id.startsWith('own')) c.own.find(o => o.id === id)[fld] = val;
     else if (isUser(id)) { LIBM[id][fld] = val; saveUserLib(); }
     else { c.ov = c.ov || {}; (c.ov[id] = c.ov[id] || {})[fld] = val; }
