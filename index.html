@@ -1004,24 +1004,30 @@ function layoutCell0(ctx, cell, x, y0, w, u, dry, footY = 0) {
   cell.body.map(id => noteOf(cell, id)).filter(n => n && n.s === 'fig').forEach(n => drawFig(p, n, cell, u));
   const body = cell.body.map(id => noteOf(cell, id)).filter(n => n && n.s !== 'fig');
   const custom = (cell.custom || '').split('\n').map(s => s.trim()).filter(Boolean);
+  // Vẽ theo THỨ TỰ TICK: mục tick trước ở trên, tick sau xuống dưới (không chen vào giữa).
+  // Gom các mục liền nhau cùng loại thành 1 đợt (dòng lưu ý "- …" / khung chú thích); trong mỗi đợt: tiếng Việt trước, tiếng Anh sau.
+  const runs = [];
+  for (const n of body) { const kd = n.s === 'n' ? 'n' : 'x', last = runs[runs.length - 1]; if (last && last.kd === kd) last.items.push(n); else runs.push({ kd, items: [n] }); }
+  if (custom.length) { let rn = runs.find(r => r.kd === 'n'); if (!rn) runs.push(rn = { kd: 'n', items: [] }); rn.cust = true; }
   let first = true;
-  for (const L of LANG_ORDER) {
-    const items = body.filter(n => inLang(n, L));
-    const lines = items.filter(n => n.s === 'n').map(n => ({ n, t: itemText(n, L) })).filter(o => o.t.trim());
-    const cust = L === langs[0] ? custom : [];
-    if (!lines.length && !cust.length && !items.length) continue;
-    if (!first) p.gap(BS * 0.5);
-    first = false;
-    if (lines.length || cust.length) {
+  for (const run of runs) for (const L of LANG_ORDER) {
+    const items = run.items.filter(n => inLang(n, L));
+    if (run.kd === 'n') {
+      const lines = items.map(n => ({ n, t: itemText(n, L) })).filter(o => o.t.trim());
+      const cust = run.cust && L === langs[0] ? custom : [];
+      if (!lines.length && !cust.length) continue;
+      if (!first) p.gap(BS * 0.5); first = false;
       avoid(HS * 0.95 * 1.4 + BS * 1.4);  // tiêu đề CHÚ Ý đi liền với dòng đầu
       p.text(L === 'vi' ? 'CHÚ Ý:' : 'NOTE:', { size: HS * 0.95, bold: 1, color: RED, lh: 1.4, k: 'noteHead.' + L });
       lines.forEach(o => { avoid(BS * 1.4); p.text('- ' + o.t, { size: BS, lh: 1.4, sk: `note:${o.n.id}@${L}`, hit: { kind: 'note', id: o.n.id, lang: L } }); });
       cust.forEach((t, i) => { avoid(BS * 1.4); p.text('- ' + t, { size: BS, lh: 1.4, k: 'custom.' + i }); });
-    }
-    for (const n of items) {
-      const ty = p.y;
-      if (n.s === 'blk') { avoid(BS * 2.8); drawBlock(p, n, BS, HS); }
-      else if (n.s !== 'n') { p.gap(BS * 0.3); avoid(BS * 2.8); drawStar(p, n, cell, u, [L]); }
+    } else {
+      if (!items.length) continue;
+      if (!first) p.gap(BS * 0.5); first = false;
+      for (const n of items) {
+        if (n.s === 'blk') { avoid(BS * 2.8); drawBlock(p, n, BS, HS); }
+        else { p.gap(BS * 0.3); avoid(BS * 2.8); drawStar(p, n, cell, u, [L]); }
+      }
     }
   }
   if (p.y > segY) segs.push([segY, p.y]);
@@ -1776,6 +1782,22 @@ function snapImgGuide(R) {
   };
   return [best(g.v, R.x, R.w), best(g.h, R.y, R.h)];
 }
+// ---- bản web: tự kiểm tra bản mới (GitHub giữ bản cũ trong bộ nhớ đệm tới ~10 phút) → có bản mới thì tự tải lại ----
+const APP_VER = '20261223-1649';
+async function checkNewVersion() {
+  if (!/^https?:/.test(location.protocol) || APP_VER.startsWith('__')) return;
+  try {
+    const t = await (await fetch(location.pathname, { cache: 'reload' })).text();  // lấy bản mới nhất, cập nhật luôn bộ nhớ đệm
+    const m = t.match(/const APP_VER = '([^']+)'/);
+    if (m && m[1] !== APP_VER && m[1] > APP_VER) {
+      const k = 'at_reload_' + m[1]; if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1');
+      toast('⟳ Có bản mới của app — đang tải lại…'); setTimeout(() => location.reload(), 900);
+    }
+  } catch (e) { /* offline: bỏ qua */ }
+}
+setTimeout(checkNewVersion, 1500);
+let lastVerCheck = Date.now();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastVerCheck > 120000) { lastVerCheck = Date.now(); checkNewVersion(); } });
 // ---- bút hút màu: mỗi ô chọn màu có thêm nút 🖉 hút màu bất kỳ trên màn hình (Chrome / Edge) ----
 const DROP_ICO = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M11.2 1.3a2.1 2.1 0 0 1 3 3l-1.9 1.9.8.8-1.2 1.2-.8-.8-5.6 5.6c-.4.4-.9.6-1.4.7l-1.3.2-.9.9-1.2-1.2.9-.9.2-1.3c.1-.5.3-1 .7-1.4l5.6-5.6-.8-.8 1.2-1.2.8.8z" fill="currentColor"/><path d="m8.3 6.1 1.6 1.6-5.1 5.1c-.2.2-.5.3-.8.4l-.6.1.1-.6c.1-.3.2-.6.4-.8z" fill="#24252c"/></svg>';
 const EYE_BTN = k => ('EyeDropper' in window) ? `<button type="button" class="eyedrop" data-eyefor="${k}" title="Hút màu (như Photoshop): bấm rồi chọn 1 điểm bất kỳ trên màn hình · Esc để huỷ">${DROP_ICO}</button>` : '';
