@@ -552,7 +552,6 @@ const saveSuggest = () => { try { localStorage.setItem('at_suggest', JSON.string
     <button id="imgCtr" class="img-add" title="Chọn cách đặt ảnh cho TẤT CẢ ảnh (và ảnh tải lên sau này): cố định giữa safe zone của ô, hoặc kéo tự do sang mọi ô"></button>
     <button id="imgLock" class="img-add" title="Khoá / mở khoá tất cả ảnh: ảnh khoá vẫn hiện nhưng không bấm chọn, không kéo dời, không xoá nhầm được"></button>
     <input type="file" id="imgInput" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" multiple hidden>
-    <div class="hint">Hoặc <b>kéo thả ảnh</b> từ máy / trình duyệt vào ô trên khung làm việc · copy ảnh ở chỗ khác rồi <b>Ctrl+V</b> để dán vào ô đang chọn. <b>Shift + bấm</b> vào các ảnh (kể cả ở các ô khác nhau) để chọn cùng lúc. Kéo góc để thu phóng (giữ tỉ lệ; Shift = kéo tự do).</div>
   </div>
 </aside>
 
@@ -1848,7 +1847,7 @@ function autoTranslate(src) {
   }, 700);
 }
 // ---- bản web: tự kiểm tra bản mới (GitHub giữ bản cũ trong bộ nhớ đệm tới ~10 phút) → có bản mới thì tự tải lại ----
-const APP_VER = '20261223-1722';
+const APP_VER = '20261223-1729';
 async function checkNewVersion() {
   if (!/^https?:/.test(location.protocol) || APP_VER.startsWith('__')) return;
   try {
@@ -3254,8 +3253,7 @@ function imgSizeBlock(items) {
       <select class="isz-u" data-imu title="Đơn vị">${['px', 'cm', 'in'].map(x => `<option value="${x}" ${x === u ? 'selected' : ''}>${x}</option>`).join('')}</select>
     </div>
     <div class="isz-lb"><span>Rộng</span><span></span><span>Cao</span><span></span></div>
-    <div class="isz-f"><span>${im ? `Gốc ${im.width}×${im.height}px · <b data-impct>${Math.round(one.w / im.width * 100)}%</b>` : items.length > 1 ? 'Gõ số → áp cho tất cả ảnh đang chọn' : ''}</span>
-      <button data-imreset title="Về đúng cỡ điểm ảnh gốc">↺ Cỡ gốc</button></div></div>`;
+    </div>`;
 }
 function bindImgSize(box, items) {
   const isz = box.querySelectorAll('[data-imsz]'); let start = null;
@@ -3369,7 +3367,6 @@ function shapesCard(c) {
       ${ALIGN_ROW()}
       ${ORD_ROW}
       <div class="shp-tools"><button data-sht="center">⊕ Căn giữa ô</button><button data-sht="dup">⧉ Nhân đôi</button><button data-sht="del" class="del">🗑 Xoá</button></div>
-      <div class="hint">Kéo hình để di chuyển · kéo ô vuông ở góc để phóng to / thu nhỏ (Shift: giữ tỉ lệ) · kéo chấm tròn để xoay (Shift: bước 15°) · phím mũi tên dịch 1px · Delete xoá.</div>
     </div>` : `<div class="hint">${list.length ? 'Bấm vào hình / chữ trên preview hoặc trong danh sách để chỉnh. ' : ''}Nhấp đúp lên chỗ trống trong ô để gõ chữ trực tiếp.</div>`}
   </details>`;
 }
