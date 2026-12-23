@@ -1853,7 +1853,7 @@ function autoTranslate(src) {
   }, 700);
 }
 // ---- bản web: tự kiểm tra bản mới (GitHub giữ bản cũ trong bộ nhớ đệm tới ~10 phút) → có bản mới thì tự tải lại ----
-const APP_VER = '20261223-1746';
+const APP_VER = '20261223-1749';
 async function checkNewVersion() {
   if (!/^https?:/.test(location.protocol) || APP_VER.startsWith('__')) return;
   try {
@@ -2653,8 +2653,7 @@ function textStyleCard(c) {
       <span class="szc" title="Cỡ chữ (px)"><button data-tsz="-2">−</button><input type="number" min="4" step="1" data-tszin value="${px}"><button data-tsz="2">+</button></span>
       <button class="tsel-b" data-tr title="Về màu, cỡ, độ rộng mặc định" ${any ? '' : 'disabled'}>↺</button>
       <button class="tsel-b" data-tsx title="Bỏ chọn (Esc)">✕</button>
-    </div>
-    <div class="hint">Shift + bấm để chọn thêm dòng · kéo ô vuông cạnh phải để đổi độ rộng (cỡ chữ giữ nguyên)</div></div>`;
+    </div></div>`;
 }
 function bindTextStyleCard(box) {
   const cp = box.querySelector('[data-tcp]'); if (cp) { cp.oninput = () => setTextStyle({ color: cp.value }, true); cp.onchange = () => keepScroll(buildEditor); }
@@ -2926,8 +2925,7 @@ function buildEditor() {
         ${libEdited ? `<button data-orig="${id}" title="Khôi phục câu gốc ban đầu">↺ Câu gốc</button>` : ''}
         ${own || user ? `<button data-rm="${id}">🗑 Xoá</button>` : ''}
         <button class="ok" data-done="1">✓ Xong</button>
-      </div>
-      <div class="hint">Viết {chữ} để tô cam. ${user ? 'Gợi ý bạn thêm: tự động lưu, dùng được cho mọi ô và các lần mở sau.' : `Chỉ áp dụng cho ô này${on ? '' : ' (tự tick khi sửa)'} — bấm 💾 để lưu làm mặc định.`}</div></div>`;
+      </div></div>`;
     return `<div class="nwrap${open ? ' open' : ''}" data-search="${esc((n.en + ' ' + n.vi).toLowerCase())}">
       <label class="nitem${two ? ' two' : ''}${(two ? on : onL(oneL)) ? ' on' : ''}">
         ${cbx(two ? 'both' : oneL)}
@@ -2989,7 +2987,6 @@ function buildEditor() {
       <div class="seg lseg" title="Ngôn ngữ hiển thị trong danh sách (ngôn ngữ in ra ô chọn ở mục Ngôn ngữ phía trên)">${[
         ['vi', '🇻🇳 Tiếng Việt'], ['en', '🇬🇧 English'], ['both', 'VI + EN']]
         .map(([v, l]) => `<button data-ll="${v}" class="${LIST_LANG === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-      ${LIST_LANG === 'both' ? '<div class="hint" style="margin:-3px 0 7px">Tick 1 ô = dùng cả <b style="color:#ff9a4d">VI</b> và <b style="color:#6aa8e0">EN</b>. Muốn chỉ 1 ngôn ngữ, chọn tab Tiếng Việt hoặc English.</div>' : ''}
       <div class="search-row"><input type="text" id="search" placeholder="🔍 Tìm chú thích…">
         <button class="btn" id="clr" title="Bỏ chọn tất cả chú thích của ô">Bỏ chọn</button></div>
       <div class="glist">${groups}</div>
@@ -3354,7 +3351,7 @@ function shapesCard(c) {
       ${GROUP_LIB.length ? GROUP_LIB.map(e => `<div class="gl-row"><span class="gl-name" title="${esc(e.name)}">▣ ${esc(e.name)}</span>
         <button data-glins="${e.id}" title="Chèn vào ô đang chọn">＋ Chèn</button><button data-glren="${e.id}" title="Đổi tên">✏️</button>
         <button data-gldel="${e.id}" title="Xoá khỏi danh sách nhóm đã lưu (nhóm đang nằm trong ô vẫn giữ nguyên)">🗑</button></div>`).join('')
-        : '<div class="hint">Chưa có nhóm nào. Quét chọn nhiều mục (Shift + kéo) → Ctrl+G để nhóm → bấm 💾 Lưu vào Nhóm đã lưu: nhóm nằm ở đây, chèn được vào mọi ô, kể cả khi tắt app mở lại.</div>'}
+        : '<div class="hint">Chưa có nhóm nào.</div>'}
     </details>`;
   return `<details class="card fold" data-fold="shapes" ${openFolds.has('shapes') ? 'open' : ''}>
     <summary><h3>Hình vẽ &amp; chữ</h3><span class="fsum">${list.length ? list.length + ' mục' : 'Không có'}</span></summary>
@@ -3368,14 +3365,12 @@ function shapesCard(c) {
       <div class="multi-h">Đang chọn <b>${xItems().length} ảnh</b> ở <b>${new Set(xSel.map(q => q.cell)).size} ô</b> khác nhau</div>
       ${imgSizeBlock(selImages())}${imgFxBlock(selImages())}
       <div class="al-row"><span class="lbl">Lật</span>${FLIP_BTNS().replace('<span class="al-sep"></span>', '')}</div>
-      <div class="hint">Kéo 1 ảnh = dời tất cả · mũi tên dời 1px (Shift = 10px) · Delete xoá · Shift + bấm ảnh để thêm / bớt · Esc bỏ chọn</div>
     </div>` : multiSel.length > 1 ? `<div class="shp-props">
       <div class="multi-h">Đang chọn <b>${multiSel.length} mục</b></div>
       ${imgSizeBlock(selImages())}${imgFxBlock(selImages(), c.shapes)}
       ${ALIGN_ROW()}
       ${ORD_ROW}
       <div class="shp-tools"><button data-grp class="ok">▣ Gộp nhóm (Ctrl+G)</button><button data-mdel class="del">🗑 Xoá</button></div>
-      <div class="hint">Kéo 1 mục để di chuyển cả vùng chọn · mũi tên dịch chuyển · Ctrl+C / Ctrl+V sao chép · Esc bỏ chọn.</div>
     </div>` : s && T.group ? `<div class="shp-props">
       <div class="gname"><label class="f">Tên nhóm</label><input type="text" data-gname value="${esc(s.name || '')}" placeholder="VD: Móc khoá + chú thích"></div>
       ${ALIGN_ROW()}
@@ -3383,7 +3378,6 @@ function shapesCard(c) {
       <div class="shp-tools"><button data-gsave title="Lưu nhóm này thành 1 mục riêng trong 📚 Nhóm đã lưu (dùng cho mọi ô, kể cả khi tắt app mở lại)">💾 ${s.libId && !s.noLib && GROUP_LIB.some(e => e.id === s.libId) ? 'Đã có trong Nhóm đã lưu · lưu lại' : 'Lưu vào Nhóm đã lưu'}</button></div>
       <div class="shp-tools"><button data-genter title="Hoặc nhấp đúp vào nhóm trên khung làm việc">✏️ Sửa bên trong nhóm</button></div>
       <div class="shp-tools"><button data-ungroup title="Ctrl+Shift+G">⊟ Bỏ nhóm</button></div>
-      <div class="hint">Kéo để di chuyển · kéo ô vuông ở góc để phóng to / thu nhỏ cả nhóm · kéo chấm tròn để xoay · Alt + kéo = nhân bản · Delete để xoá. Nhấp đúp vào nhóm để sửa từng mục bên trong.</div>
     </div>` : s && T.text ? `<div class="shp-props">
       <textarea rows="2" data-shtext placeholder="Gõ chữ… ({chữ} = tô cam)">${esc(s.text || '')}</textarea>
       <div class="row3">
@@ -3404,7 +3398,6 @@ function shapesCard(c) {
       ${ALIGN_ROW()}
       ${ORD_ROW}
       <div class="shp-tools"><button data-sht="center">⊕ Căn giữa ô</button><button data-sht="dup">⧉ Nhân đôi</button><button data-sht="del" class="del">🗑 Xoá</button></div>
-      <div class="hint">Nhấp đúp lên chữ để sửa trực tiếp · kéo ô vuông ở góc để đổi độ rộng khung (cỡ chữ giữ nguyên, chữ tự xuống dòng) · kéo chấm tròn để xoay (Shift: bước 15°).</div>
     </div>` : s ? `<div class="shp-props${s.type === 'image' ? ' is-img' : ''}">
       <div class="seg">${[['solid', 'Nét liền', ''], ['dash', 'Nét đứt', ' dash'], ['dot', 'Chấm', ' dot']].map(([v, l, cl]) =>
         `<button data-shdash="${v}" class="${(s.dash || 'solid') === v ? 'on' : ''}"><span class="lnico${cl}"></span>${l}</button>`).join('')}</div>
@@ -3426,7 +3419,7 @@ function shapesCard(c) {
       ${ALIGN_ROW()}
       ${ORD_ROW}
       <div class="shp-tools"><button data-sht="center">⊕ Căn giữa ô</button><button data-sht="dup">⧉ Nhân đôi</button><button data-sht="del" class="del">🗑 Xoá</button></div>
-    </div>` : `<div class="hint">${list.length ? 'Bấm vào hình / chữ trên preview hoặc trong danh sách để chỉnh. ' : ''}Nhấp đúp lên chỗ trống trong ô để gõ chữ trực tiếp.</div>`}
+    </div>` : ''}
   </details>`;
 }
 function bindShapes(box, c) {
